@@ -480,3 +480,48 @@ table.t td.alert{color:#c4162a;font-weight:650}
 .doc table.ledger{font-size:9px}
 .doc table.ledger td,.doc table.ledger th{padding:2.5px 3px}
 .doc td.uns{background:#fff2cc}
+
+/* ---------- QR ---------- */
+.doc-qr{width:62px;flex:none;margin-left:4px}
+.doc-qr svg{width:62px;height:62px;display:block}
+.doc.compact .doc-qr{width:52px} .doc.compact .doc-qr svg{width:52px;height:52px}
+.qr-prev{display:flex;justify-content:center;padding:14px;background:#f4f6fa;border-radius:12px;margin-top:10px}
+.qlab{display:flex;gap:2.5mm;align-items:center;border:1px dashed #c3cad6;border-radius:2mm;padding:2mm;background:#fff;overflow:hidden;box-sizing:border-box;color:#111;font-family:var(--font)}
+.qlab svg{flex:none;width:24mm;height:24mm}
+.qlab .qt{display:flex;flex-direction:column;gap:.6mm;min-width:0;font-size:2.6mm;line-height:1.25}
+.qlab .qt b{font-size:3.4mm;font-weight:900;letter-spacing:.02em}
+.qlab .qt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qlab .qt i{font-style:normal;font-size:2.1mm;color:#6b7890;margin-top:.5mm}
+.qlab.s svg{width:15mm;height:15mm} .qlab.s .qt{font-size:2.2mm} .qlab.s .qt b{font-size:2.8mm}
+.qlab.l svg{width:40mm;height:40mm} .qlab.l .qt{font-size:3.4mm} .qlab.l .qt b{font-size:5mm}
+.qr-prev .qlab{width:64mm;height:37mm} .qr-prev .qlab.s{width:48mm;height:26mm} .qr-prev .qlab.l{width:95mm;height:66mm}
+.qlab.empty{border-color:transparent}
+.lsheet{display:grid;gap:2mm;width:190mm;box-sizing:border-box;page-break-after:always}
+.lsheet:last-child{page-break-after:auto}
+.lsheet.m{grid-template-columns:repeat(3,1fr);grid-auto-rows:38mm}
+.lsheet.s{grid-template-columns:repeat(4,1fr);grid-auto-rows:26.5mm}
+.lsheet.l{grid-template-columns:repeat(2,1fr);grid-auto-rows:67mm}
+
+/* ---------- 절차서 ---------- */
+.proc-card{background:linear-gradient(120deg,#f1f5ff,#fff);border:1px solid #d6e0f5}
+.proc-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.proc-ic{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#4865c0,#7c5cd6);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.proc-ic svg{width:24px;height:24px}
+.proc-no{font-size:11.5px;font-weight:700;color:#4865c0;letter-spacing:.02em}
+.proc-doc{max-width:900px;margin:0 auto;line-height:1.75;font-size:14px;color:#1b2434}
+.proc-doc h1,.proc-doc h2,.proc-doc h3{line-height:1.35;margin:1.3em 0 .5em}
+.proc-doc p{margin:.45em 0}
+.proc-doc table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}
+.proc-doc td,.proc-doc th{border:1px solid #c9d1de;padding:6px 8px;vertical-align:top}
+.proc-doc tr:first-child td{background:#f2f5fa;font-weight:600}
+.proc-doc img{max-width:100%;height:auto}
+.proc-doc ul,.proc-doc ol{padding-left:1.4em}
+.proc-doc.print{font-size:10.5px;line-height:1.55;max-width:none}
+.proc-doc.print td{padding:3px 5px}
+
+/* ---------- 앱 설치 안내 ---------- */
+.inst{display:grid;gap:10px}
+.inst-step{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.55}
+.inst-step>b{flex:none;width:26px;height:26px;border-radius:50%;background:#4865c0;color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px}
+.inst-ic{display:inline-block;border:1px solid #c9d1de;border-radius:6px;padding:0 6px}
+.inst-url{background:#f2f5fa;border-radius:10px;padding:10px 12px;font-family:ui-monospace,monospace;font-size:12.5px;word-break:break-all;text-align:center}

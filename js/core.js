@@ -136,6 +136,8 @@ const DB = App.DB = {
     App.data[store] = App.data[store].filter(x => x.id !== id);
     await tx(store, 'readwrite', st => st.delete(id));
   },
+  async getKV(id) { const x = await tx('kv', 'readonly', st => st.get(id)); return x ? x.value : null; },
+  async setKV(id, value) { await tx('kv', 'readwrite', st => st.put({ id, value })); },
   async saveSettings() { await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings })); },
   /* 사진: {id, full(dataURL), thumb(dataURL), name, w, h, bytes, at} */
   photoCache: new Map(),
@@ -202,9 +204,11 @@ const SALT = 'KDF-LVT::';
 App.auth = {
   async check(pw) {
     const st = App.data.settings;
-    const h = await sha256(SALT + pw);
-    if (st.pwHash) return h === st.pwHash;
-    return h === '7aa8af26f12840b0fe17e777bda9f7d6a032a539842195c1042e392f154e88c5';   // 초기 비밀번호 (해시로만 보관)
+    /* 휴대폰 키보드의 자동 대문자·앞뒤 공백 때문에 틀리지 않도록: 공백 제거, 초기 비밀번호는 대소문자 구분 없음 */
+    const p0 = String(pw || '').trim(), cands = [...new Set([p0, p0.toUpperCase(), p0.toLowerCase()])];
+    for (const c of cands) { const h = await sha256(SALT + c);
+      if (st.pwHash ? h === st.pwHash : h === '7aa8af26f12840b0fe17e777bda9f7d6a032a539842195c1042e392f154e88c5') return c; }   // 초기 비밀번호 (해시로만 보관)
+    return false;
   },
   async setPassword(pw) { App.data.settings.pwHash = await sha256(SALT + pw); await DB.saveSettings(); },
   unlock() { sessionStorage.setItem('kdf_unlock', String(Date.now())); },
@@ -296,12 +300,21 @@ App.csv = (name, rows) => {
 };
 
 /* ---------- 인쇄 (모든 출력물: KDF 로고 + 'KDF 지적자산' 표기) ---------- */
-App.docHTML = function ({ title, sub = '', no = '', body, wm = true, cls = '' }) {
+/* ---------- QR 코드 (qrcode-generator, MIT · 오프라인 생성) ---------- */
+App.siteURL = () => location.origin + location.pathname;
+App.qrSVG = function (text, opt = {}) {
+  if (typeof qrcode !== 'function') return '';
+  try { const q = qrcode(0, opt.ec || 'M'); q.addData(text); q.make(); const n = q.getModuleCount(), m = opt.margin ?? 2, S = n + m * 2; let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+    return `<svg class="qr" viewBox="0 0 ${S} ${S}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"${opt.size ? ` width="${opt.size}" height="${opt.size}"` : ''}><rect width="${S}" height="${S}" fill="#fff"/><path d="${d}" fill="#0e1a2b"/></svg>`; }
+  catch (e) { console.warn('qr', e); return ''; }
+};
+App.docHTML = function ({ title, sub = '', no = '', body, wm = true, cls = '', qr = '' }) {
   return `<div class="doc ${cls}">
     ${wm ? '<div class="doc-wm"><span>KDF 지적자산 · CONFIDENTIAL</span></div>' : ''}
     <div class="doc-h">${logoSVG(false, 46)}
       <div class="ttl"><h1>${esc(title)}</h1><div>${esc(sub)}</div></div>
-      <div class="no">${no}</div></div>
+      <div class="no">${no}</div>${qr ? `<div class="doc-qr">${App.qrSVG(qr)}</div>` : ''}</div>
     ${body}
     <div class="doc-foot">
       <div><b>본 문서는 KDF 지적자산입니다.</b> 무단 복제·배포·외부 반출을 금지하며, 위반 시 법적 책임이 따릅니다.<br>KDF Intellectual Property — Confidential. Unauthorized copying or distribution is prohibited.</div>
@@ -312,7 +325,7 @@ App.docHTML = function ({ title, sub = '', no = '', body, wm = true, cls = '' })
 function fitDocs(root) {
   const prev = root.style.cssText; root.style.cssText = 'display:block;position:absolute;left:-9999px;top:0;width:190mm';
   const pageH = (275 / 190) * root.offsetWidth;
-  root.querySelectorAll('.doc').forEach(d => { d.style.zoom = ''; const h = d.scrollHeight; if (h > pageH) d.style.zoom = Math.max(0.55, (pageH - 4) / h).toFixed(3); });
+  root.querySelectorAll('.doc').forEach(d => { d.style.zoom = ''; if (d.classList.contains('flow')) return; const h = d.scrollHeight; if (h > pageH) d.style.zoom = Math.max(0.55, (pageH - 4) / h).toFixed(3); });
   root.style.cssText = prev;
 }
 App.print = function (docsHTML) {

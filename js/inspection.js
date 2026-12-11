@@ -399,9 +399,13 @@ function reportDoc(r) {
       <tr><th>NG 항목</th><td style="text-align:left">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') || '없음'}</td></tr>
       <tr><th>특이사항</th><td style="text-align:left;white-space:pre-wrap">${esc(r.remark || '')}</td></tr></table>
       <table class="sign"><tr><th rowspan="2" style="width:20px">결<br>재</th><th>작성(검사자)</th><th>검토</th><th>승인</th></tr><tr><td><b>${esc(r.inspector)}</b></td><td>${esc(r.reviewer)}</td><td>${esc(r.approver)}</td></tr></table></div>`;
-  return App.docHTML({ title: '검 사 성 적 서', sub: 'PRODUCT INSPECTION REPORT (KDF)', cls: 'compact', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)} · 검사자 ${esc(r.inspector || '-')}<br><span style="color:#888">양식 KDF-F-301-F01 (Rev.1)</span>`, body });
+  return App.docHTML({ title: '검 사 성 적 서', sub: 'PRODUCT INSPECTION REPORT (KDF)', cls: 'compact', qr: r.no ? App.siteURL() + '#/rpt/' + encodeURIComponent(r.no) : '', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)} · 검사자 ${esc(r.inspector || '-')}<br><span style="color:#888">양식 KDF-F-301-F01 (Rev.1)</span>`, body });
 }
 function printReports(list) { App.print(list.map(reportDoc).join('')); }
+/* QR로 들어온 주소: #/rpt/성적서번호 */
+App.routes.rpt = { nav: 'reports', render: (view, [no]) => { no = decodeURIComponent(no || ''); const r = App.data.reports.find(x => x.no === no);
+  if (r) { location.replace('#/report/' + r.id); return; }
+  App.setHeader('성적서 ' + no, 'QR 조회'); view.innerHTML = `<div class="card"><div class="empty">${icon('list')}<b>${esc(no)}</b> 성적서가 이 기기에 없습니다.<br><span class="muted">성적서를 작성한 기기에서 열거나, 백업 파일을 복원하세요.</span></div></div>`; } };
 App.Insp.printReports = printReports;
 
 App.routes.inspect = { nav: 'inspect', render: renderForm };

@@ -82,10 +82,10 @@ const sortKey = m => [m.client || '', m.group || '', m.code || ''].join('|');
 function renderList(view, params) {
   if (params[0]) return renderDetail(view, params[0]);
   App.setHeader('마스터 샘플 관리대장', 'QF-01 · 등록 · 교체주기 · 출납 · 정기점검 · 엑셀 연동',
-    `<button class="btn" id="b-mimp">${icon('up')}<span class="lbl">엑셀 가져오기</span></button><button class="btn" id="b-mexp">${icon('down')}<span class="lbl">엑셀 내보내기</span></button><button class="btn" id="b-mprint">${icon('print')}<span class="lbl">대장 인쇄</span></button><button class="btn pri" id="b-madd">${icon('plus')}<span class="lbl">샘플 등록</span></button>`);
+    `<button class="btn" id="b-mimp">${icon('up')}<span class="lbl">엑셀 가져오기</span></button><button class="btn" id="b-mexp">${icon('down')}<span class="lbl">엑셀 내보내기</span></button><button class="btn" id="b-mprint">${icon('print')}<span class="lbl">대장 인쇄</span></button><button class="btn" id="b-mqr">${icon('tag')}<span class="lbl">QR 라벨</span></button><button class="btn pri" id="b-madd">${icon('plus')}<span class="lbl">샘플 등록</span></button>`);
   const all = App.data.masters; const cnt = {}; all.forEach(m => { const s = status(m).t; cnt[s] = (cnt[s] || 0) + 1; });
   const chk = all.filter(needCheck).length;
-  view.innerHTML = `
+  view.innerHTML = `${App.Proc ? App.Proc.card() : ''}
   <div class="grid g5 ms-kpis" style="margin-bottom:18px">${[['전체', all.length, '#4865c0', ''], ['정상', cnt['정상'] || 0, '#4fb36b', '정상'], ['만료 임박', cnt['만료 임박'] || 0, '#e0a21b', '만료 임박'], ['교체검토 필요', cnt['교체검토 필요'] || 0, '#e04f5f', '교체검토 필요'], ['확인 필요', chk, '#c08a00', '확인 필요']]
     .map(([l, v, c, s]) => `<div class="kpi" style="--c:${c};cursor:pointer" data-s="${s}"><div class="l">${l}</div><div class="v" style="color:${c}">${v}<small>매</small></div></div>`).join('')}</div>
   ${all.length ? '' : `<div class="card ms-hero"><div class="card-b"><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
@@ -128,8 +128,10 @@ function renderList(view, params) {
   $('#m-c').onchange = e => { F.c = e.target.value; draw(); };
   $('#m-v').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; F.view = b.dataset.v; $$('#m-v button').forEach(x => x.classList.toggle('on', x === b)); draw(); };
   $$('.kpi[data-s]', view).forEach(k => k.onclick = () => { F.s = k.dataset.s; $('#m-s').value = F.s; draw(); });
+  if (App.Proc) App.Proc.bind(view);
   $('#b-madd').onclick = () => edit(null);
   $('#b-mprint').onclick = () => printLedger(F.c);
+  $('#b-mqr').onclick = () => qrDialog(App.data.masters.filter(m => (!F.c || m.client === F.c) && (!F.s || (F.s === '확인 필요' ? needCheck(m) : status(m).t === F.s))).sort((a, b) => sortKey(a).localeCompare(sortKey(b))));
   $('#b-mimp').onclick = () => importDialog();
   $('#b-mexp').onclick = () => exportXlsx();
   draw();
@@ -188,7 +190,7 @@ function edit(m) {
 function renderDetail(view, id) {
   const m = App.data.masters.find(x => x.id === id); if (!m) { App.go('#/masters'); return; }
   const s = status(m); const u = m.unsure || {};
-  App.setHeader(m.code, [m.client, m.color, m.paper].filter(Boolean).join(' · '), `<a class="btn" href="#/masters">목록</a><button class="btn" id="b-lbl">${icon('print')}<span class="lbl">샘플 카드 인쇄</span></button><button class="btn pri" id="b-medit">${icon('edit')}<span class="lbl">수정</span></button>`);
+  App.setHeader(m.code, [m.client, m.color, m.paper].filter(Boolean).join(' · '), `<a class="btn" href="#/masters">목록</a><button class="btn" id="b-qr1">${icon('tag')}<span class="lbl">QR 라벨</span></button><button class="btn" id="b-lbl">${icon('print')}<span class="lbl">샘플 카드 인쇄</span></button><button class="btn pri" id="b-medit">${icon('edit')}<span class="lbl">수정</span></button>`);
   const linked = App.data.reports.filter(r => r.msId === m.id).sort((a, b) => b.date.localeCompare(a.date));
   const sibs = m.group ? App.data.masters.filter(x => x.group === m.group && x.client === m.client && x.id !== m.id).sort((a, b) => (a.code || '').localeCompare(b.code || '')) : [];
   const open = (m.lends || []).find(l => !l.back);
@@ -226,6 +228,7 @@ function renderDetail(view, id) {
   if (de.length >= 2) Charts.mount($('#ch-de'), Charts.control, { pts: de.map(c => ({ y: +c.dE, short: c.date.slice(5), label: c.date })), extra: [{ y: +(st().msDE || 1.0), label: '한계', color: '#e04f5f' }], dec: 2, height: 160, color: '#7c5cd6' });
   $('#b-medit').onclick = () => edit(m);
   $('#b-lbl').onclick = () => printCard(m);
+  $('#b-qr1').onclick = () => qrDialog([m]);
   const save = async () => { m.updatedAt = nowStr(); await App.DB.put('masters', m); App.route(); };
   if ($('#b-unsure')) $('#b-unsure').onclick = async () => { if (!await App.confirm('판독 불확실 표시를 모두 해제할까요?<br><span class="muted">실물과 대조해 값이 맞는 것을 확인한 경우에만 해제하세요.</span>', '해제')) return; m.unsure = {}; save(); };
   if ($('#b-out')) $('#b-out').onclick = () => { const md = App.modal({ title: '출고 등록', body: `<div class="fgrid"><div class="field"><label>출고일</label><input id="l1" type="date" value="${today()}"></div><div class="field"><label>출고자 *</label><input id="l2"></div><div class="field fspan2"><label>목적</label><select id="l3">${['LOT 비교', '고객 확인', '생산 셋업', 'PSI 검수', '현장 배포', '교육', '기타'].map(x => `<option>${x}</option>`).join('')}</select></div></div>`, foot: '<button class="btn" data-close>취소</button><button class="btn pri" data-ok>등록</button>' });
@@ -242,6 +245,7 @@ function loadExcel() {
   return new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/exceljs.min.js'; s.onload = () => res(window.ExcelJS); s.onerror = () => rej(new Error('엑셀 모듈을 불러오지 못했습니다 (네트워크 확인)')); document.head.appendChild(s); });
 }
 App.loadExcel = loadExcel;
+App.xlCellVal = v => cellVal(v);
 const norm = s => String(s ?? '').replace(/\s+/g, '');
 const pad = n => String(n).padStart(2, '0');
 const dstr = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -441,6 +445,40 @@ function printLedger(client) {
   }
   App.print(docs);
 }
+/* ---------- QR 라벨 ----------
+   QR = 사이트 주소 + #/ms/관리번호 → 폰 카메라로 찍으면 (로그인 후) 해당 샘플 화면이 열림.
+   데이터는 기기별 저장이므로, 대장을 가져온 기기에서 열립니다. */
+const msURL = m => App.siteURL() + '#/ms/' + encodeURIComponent(m.code);
+function qrDialog(list) {
+  if (!list.length) { App.toast('라벨을 만들 샘플이 없습니다', 'err'); return; }
+  const md = App.modal({ title: `QR 라벨 인쇄 · ${list.length}매`, body: `
+    <div class="fgrid"><div class="field"><label>라벨 크기</label><select id="q-sz"><option value="m">중 (A4 한 장 3×7 = 21개)</option><option value="s">소 (A4 한 장 4×10 = 40개)</option><option value="l">대 (A4 한 장 2×4 = 8개)</option></select></div>
+    <div class="field"><label>시작 위치 (이미 쓴 라벨 건너뛰기)</label><input id="q-skip" type="number" min="0" value="0"></div></div>
+    <div class="qr-prev" id="q-prev"></div>
+    <div class="muted" style="font-size:11.5px;line-height:1.6;margin-top:8px">휴대폰 카메라로 QR을 찍으면 이 사이트의 해당 샘플 화면이 열립니다(비밀번호 입력 후). 샘플 데이터가 들어 있는 기기에서 열리고, 데이터가 없는 기기에서는 라벨에 적힌 정보가 표시됩니다.</div>`,
+    foot: '<button class="btn" data-close>취소</button><button class="btn pri" data-ok>인쇄</button>' });
+  const prev = () => { $('#q-prev', md.el).innerHTML = labelHTML(list[0], $('#q-sz', md.el).value); };
+  $('#q-sz', md.el).onchange = prev; prev();
+  md.el.querySelector('[data-ok]').onclick = () => { const sz = $('#q-sz', md.el).value, skip = Math.max(0, +$('#q-skip', md.el).value || 0); md.close(); printLabels(list, sz, skip); };
+}
+function labelHTML(m, sz) {
+  const rows = sz === 's' ? [m.code, [m.color, m.paper].filter(Boolean).join(' · ')] : [m.code, [m.color, m.paper].filter(Boolean).join(' · '), [m.client, m.group, m.sampleNo].filter(Boolean).join(' · '), m.specMark || m.spec || '', m.estDate ? `제정 ${m.estDate} → 검토 ${reviewDate(m)}` : ''];
+  return `<div class="qlab ${sz}">${App.qrSVG(msURL(m), { margin: 1 })}<div class="qt"><b>${esc(rows[0])}</b>${rows.slice(1).filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}${sz !== 's' ? '<i>KDF 마스터 샘플 · 지적자산</i>' : ''}</div></div>`;
+}
+function printLabels(list, sz, skip) {
+  const per = { s: 40, m: 21, l: 8 }[sz]; const cells = [...Array(skip).fill(null), ...list];
+  let docs = '';
+  for (let i = 0; i < cells.length; i += per) docs += `<div class="lsheet ${sz}">${cells.slice(i, i + per).map(m => m ? labelHTML(m, sz) : '<div class="qlab empty"></div>').join('')}</div>`;
+  App.print(docs);
+}
+/* QR로 들어온 주소: #/ms/관리번호 */
+function renderByCode(view, [code]) {
+  code = decodeURIComponent(code || ''); const m = App.data.masters.find(x => x.code === code);
+  if (m) { location.replace('#/masters/' + m.id); return; }
+  App.setHeader('마스터 샘플 ' + code, 'QR 조회');
+  view.innerHTML = `<div class="card"><div class="empty">${icon('tag')}<b>${esc(code)}</b> 샘플이 이 기기에 없습니다.<br><span class="muted">마스터 샘플 관리 → 엑셀 가져오기로 관리대장을 불러오면 QR로 바로 열립니다.</span><br><a class="btn pri" style="margin-top:12px" href="#/masters">마스터 샘플 관리로</a></div></div>`;
+}
+App.routes.ms = { nav: 'masters', render: renderByCode };
 async function printCard(m) {
   const p = m.photos?.[0] ? await App.DB.getPhoto(m.photos[0].id) : null;
   const rows = [...FIELDS.filter(f => !['replDetail', 'srcPhoto', 'note'].includes(f.k)).map(f => [f.l, m[f.k], (m.unsure || {})[f.k]]), ['교체 검토일', reviewDate(m)], ['상태', status(m).t]].filter(([, v]) => v);
@@ -449,7 +487,7 @@ async function printCard(m) {
     <div style="border:1px solid #9aa4b2;display:flex;align-items:center;justify-content:center;min-height:300px">${p ? `<img src="${p.full}" style="max-width:100%;max-height:520px">` : '<span style="color:#999">사진 없음</span>'}</div></div>
     ${m.note ? `<div class="sec">비고</div><div style="font-size:11px;${m.noteAlert ? 'color:#c4162a;font-weight:700' : ''}">${esc(m.note)}</div>` : ''}
     <div class="sec">점검 이력</div><table><tr><th>점검일</th><th>점검자</th><th>ΔE</th><th>외관</th><th>판정</th></tr>${(m.checks || []).slice(-10).map(c => `<tr><td>${esc(c.date)}</td><td>${esc(c.by)}</td><td>${esc(c.dE)}</td><td>${esc(c.look)}</td><td>${esc(c.judge)}</td></tr>`).join('') || '<tr><td colspan="5">-</td></tr>'}</table>`;
-  App.print(App.docHTML({ title: '마스터 샘플 카드', sub: 'MASTER SAMPLE CARD · QF-01', no: `<b>${esc(m.code)}</b><br>상태 ${status(m).t}`, body }));
+  App.print(App.docHTML({ title: '마스터 샘플 카드', sub: 'MASTER SAMPLE CARD · QF-01', qr: msURL(m), no: `<b>${esc(m.code)}</b><br>상태 ${status(m).t}`, body }));
 }
 App.routes.masters = { nav: 'masters', render: renderList };
 })();

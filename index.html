@@ -7,10 +7,16 @@
 <meta name="theme-color" content="#0e1a2b">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="KDF 품질">
+<meta name="application-name" content="KDF 품질">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
 <title>KDF LVT Inspection</title>
 <link rel="icon" href="assets/kdf-mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="css/app.css?v=20261211d">
+<link rel="stylesheet" href="css/app.css?v=20261211f">
 </head>
 <body>
 
@@ -22,7 +28,7 @@
     <h1>KDF</h1>
     <div class="sub">LVT INSPECTION SYSTEM</div>
     <div class="lock-field" id="lock-field">
-      <input type="password" id="lock-pw" placeholder="비밀번호" inputmode="text" autocomplete="current-password" autofocus>
+      <input type="password" id="lock-pw" placeholder="비밀번호" inputmode="text" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus>
       <button type="submit">입장</button>
     </div>
     <div class="lock-err" id="lock-err"></div>
@@ -36,7 +42,7 @@
     <a class="side-brand" id="side-brand" href="#/dashboard" title="처음 화면으로"></a>
     <nav class="nav" id="nav"></nav>
     <div class="side-foot">
-      <button class="btn sm dark" id="btn-lock">🔒 잠금</button>
+      <button class="btn sm dark" id="btn-install" style="display:none">📲 앱 설치</button><button class="btn sm dark" id="btn-lock">🔒 잠금</button>
       <div class="credit-side"><span>Created by</span><b>Donghyun Kim</b><i>System Architect</i></div>KDF 지적자산 · 무단 반출 금지<br>© KDF UNIDECO
     </div>
   </aside>
@@ -57,13 +63,15 @@
 <div id="toasts"></div>
 <div id="tip"></div>
 
-<script src="js/core.js?v=20261211d"></script>
-<script src="js/spc.js?v=20261211d"></script>
-<script src="js/charts.js?v=20261211d"></script>
-<script src="js/inspection.js?v=20261211d"></script>
-<script src="js/analysis.js?v=20261211d"></script>
-<script src="js/master.js?v=20261211d"></script>
-<script src="js/formula.js?v=20261211d"></script>
-<script src="js/main.js?v=20261211d"></script>
+<script src="vendor/qrcode.js?v=2.0.4"></script>
+<script src="js/core.js?v=20261211f"></script>
+<script src="js/spc.js?v=20261211f"></script>
+<script src="js/charts.js?v=20261211f"></script>
+<script src="js/inspection.js?v=20261211f"></script>
+<script src="js/analysis.js?v=20261211f"></script>
+<script src="js/master.js?v=20261211f"></script>
+<script src="js/proc.js?v=20261211f"></script>
+<script src="js/formula.js?v=20261211f"></script>
+<script src="js/main.js?v=20261211f"></script>
 </body>
 </html>

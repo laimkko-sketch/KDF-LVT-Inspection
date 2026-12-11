@@ -220,7 +220,7 @@ App.showLock = () => { $('#lock').classList.remove('hidden'); $('#app').classLis
 async function start() {
   await App.DB.init(); buildNav(); await addKdfSample().catch(e => console.warn(e));
   $('#lock-form').onsubmit = async e => { e.preventDefault(); const pw = $('#lock-pw').value;
-    if (await App.auth.check(pw)) { App.auth.unlock(); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
+    const okPw = await App.auth.check(pw); if (okPw) { App.auth.unlock(); if (App.Proc && !App.data.settings.procKey) App.Proc.tryPassword(okPw); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
     else { $('#lock-err').textContent = '비밀번호가 올바르지 않습니다'; const f = $('#lock-field'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } };
   window.addEventListener('hashchange', App.route);
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => App.auth.touch(), { passive: true }));
@@ -229,3 +229,22 @@ async function start() {
 }
 start().catch(e => { document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif">시작 오류: ${esc(e.message)}<br>브라우저의 저장소(IndexedDB) 사용이 차단되어 있는지 확인하세요.</div>`; });
 })();
+
+/* ---------- 앱 설치 (PWA): 안드로이드·PC = 설치 버튼 / 아이폰 = 공유 → 홈 화면에 추가 안내 ---------- */
+if ('serviceWorker' in navigator && location.protocol !== 'file:') window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e)));
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; showInstallBtn(); });
+window.addEventListener('appinstalled', () => { deferredInstall = null; App.toast('앱으로 설치했습니다', 'ok'); showInstallBtn(); });
+function showInstallBtn() { const b = document.getElementById('btn-install'); if (b) b.style.display = isStandalone() ? 'none' : ''; }
+App.installApp = async () => {
+  if (deferredInstall) { deferredInstall.prompt(); const r = await deferredInstall.userChoice; if (r.outcome === 'accepted') deferredInstall = null; return; }
+  const ios = isIOS();
+  App.modal({ title: '📲 앱으로 설치하기', body: `<div class="inst">
+    ${ios ? `<div class="inst-step"><b>1</b><div><b>Safari</b>로 이 주소를 엽니다</div></div><div class="inst-step"><b>2</b><div>아래쪽의 <b>공유 버튼</b> <span class="inst-ic">⬆︎</span> 을 누릅니다</div></div><div class="inst-step"><b>3</b><div><b>홈 화면에 추가</b> → <b>추가</b>를 누르면 홈 화면에 KDF 앱 아이콘이 생깁니다</div></div>`
+      : `<div class="inst-step"><b>1</b><div><b>크롬(Chrome)</b> 또는 <b>삼성 인터넷</b>으로 이 주소를 엽니다</div></div><div class="inst-step"><b>2</b><div>주소창 오른쪽 <b>⋮ 메뉴</b> → <b>앱 설치</b> (또는 <b>홈 화면에 추가</b>)를 누릅니다</div></div><div class="inst-step"><b>3</b><div>홈 화면(PC는 바탕화면·시작 메뉴)에 KDF 앱 아이콘이 생깁니다</div></div>`}
+    <div class="inst-url">${App.esc(App.siteURL())}</div>${App.qrSVG ? `<div style="text-align:center;margin-top:10px"><div style="width:150px;margin:0 auto">${App.qrSVG(App.siteURL())}</div><div class="muted" style="font-size:12px;margin-top:4px">휴대폰 카메라로 찍으면 바로 열립니다</div></div>` : ''}</div>`, foot: '<button class="btn pri" data-close>확인</button>' });
+};
+document.addEventListener('click', e => { if (e.target.closest('#btn-install')) App.installApp(); });
+window.addEventListener('load', showInstallBtn);
