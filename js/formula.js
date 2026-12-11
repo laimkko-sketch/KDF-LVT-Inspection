@@ -48,6 +48,7 @@ async function renderEditor(view, [id]) {
   else S = { id: uid(), status: 'draft', machine: '', phrLabel: '', gubun: '', writeDate: today(), manager: '', distributor: '', note: '', items: [{ materialId: '', name: '', recipe: emptyR(), price: 0, input: '' }] };
   const locked = S.status !== 'draft';
   await loadPB();
+  if (!src && !S._def) { S._def = 1; const rows = await buildDefaultRows(); if (rows.length) S.items = [...rows, { materialId: '', name: '', recipe: emptyR(), price: 0, input: '' }]; }
   if (!locked) S.items.forEach(i => { const m = App.data.materials.find(x => x.id === i.materialId); if (m) i.price = m.price; });
   App.setHeader(locked ? `배합표 ${S.regNo}` : '배합표 작성', locked ? `${ST[S.status][0]} · 배포 ${S.distributedAt || ''}` : '투입량 입력 → PHR · 비중 · 단가 자동 계산',
     `<a class="btn" href="#/ledger">${icon('book')}<span class="lbl">관리대장</span></a><button class="btn" id="f-print">${icon('print')}<span class="lbl">인쇄</span></button>`);
@@ -61,7 +62,7 @@ async function renderEditor(view, [id]) {
     ${f('manager', '담당자 *')}${f('distributor', '배포자')}${f('gubun', '구분(용도) *', 'placeholder="예: VIRGIN, 난연배합"')}<div class="field fspan2"><label>비고</label><input data-k="note" value="${esc(S.note || '')}" ${locked ? 'disabled' : ''}></div>
   </div><datalist id="dl-mach">${machines.map(m => `<option value="${esc(m)}">`).join('')}</datalist></div></div>
   <div class="grid g3" style="margin-bottom:18px">
-    <div class="card span2" style="margin:0"><div class="card-h"><h3>투입 원자재</h3>${!locked && PB.book ? `<span class="hint">단가: ${esc(PB.book.month)} 단가표 기준 (<a href="#/materials">원자재 기준정보</a>)</span>` : ''}<div class="sp"></div>${locked ? '' : `<button class="btn sm" id="f-add">${icon('plus')} 원자재 추가</button>`}</div>
+    <div class="card span2" style="margin:0"><div class="card-h"><h3>투입 원자재</h3>${!locked && PB.book ? `<span class="hint">단가: ${esc(PB.book.month)} 단가표 기준 (<a href="#/materials">원자재 기준정보</a>)</span>` : ''}<div class="sp"></div>${locked ? '' : `<button class="btn sm ghost" id="f-def" title="지금 구성을 새 배합표 기본값으로">기본값으로 저장</button><button class="btn sm" id="f-add">${icon('plus')} 원자재 추가</button>`}</div>
       <div class="tw"><table class="t" id="f-items"></table></div></div>
     <div class="card" style="margin:0"><div class="card-h"><h3>성분 구성</h3></div><div class="card-b"><div id="f-donut"></div></div></div>
   </div>
@@ -72,6 +73,8 @@ async function renderEditor(view, [id]) {
   </div>`;
   $$('[data-k]', view).forEach(el => el.oninput = () => { S[el.dataset.k] = el.value; });
   drawItems(locked);
+  if (!locked && $('#f-def')) $('#f-def').onclick = async () => { const vals = S.items.filter(i => i.materialId).map(i => { const m = App.data.materials.find(x => x.id === i.materialId); return m?.priceKey ? 'p:' + m.priceKey : 'm:' + i.materialId; });
+    if (!vals.length) { App.toast('원자재를 먼저 고르세요', 'err'); return; } if (!await App.confirm(`지금 고른 원자재 ${vals.length}개를 새 배합표의 기본 구성으로 저장할까요?`)) return; App.data.settings.formulaDefaults = vals; await App.DB.saveSettings(); App.toast('기본 구성을 저장했습니다', 'ok'); };
   if (!locked) { $('#f-add').onclick = () => { S.items.push({ materialId: '', name: '', recipe: emptyR(), price: 0, input: '' }); drawItems(false); };
     $('#f-save').onclick = () => save('draft'); $('#f-dist').onclick = () => save('active');
     if ($('#f-del')) $('#f-del').onclick = async () => { if (await App.confirm('작성중인 배합표를 삭제할까요?', '삭제', true)) { await App.DB.del('formulas', S.id); App.go('#/ledger'); } }; }
@@ -290,6 +293,24 @@ async function ensureMaterialFor(val) {
   const it = PB.book.items.find(i => i.key === key); if (!it) return null;
   m = { id: uid(), name: [it.name, it.vendor ? `(${it.vendor})` : ''].filter(Boolean).join(' '), cat: it.cat, ...defaultRecipe(it.cat, it.name), price: it.price, priceKey: it.key, priceMonth: PB.book.month, note: it.spec || '', kdf: true, auto: true };
   await App.DB.put('materials', m); return m;
+}
+/* 새 배합표 기본 원자재 구성 — 설정(formulaDefaults)에 저장, 처음에는 KDF 표준 구성 */
+const STD_DEFAULTS = [['pvc', 'LS100H', '엘지화학'], ['dotp', 'OC-100', 'OCI'], ['경탄', 'K-40', '충무화학', '벌크'], ['분말안정제', 'N060P', '엔에이치씨'], ['안료', '블랙안료', '대원색소'], ['재벌', '아산 KDF']];
+async function defaultItems() {
+  const st = App.data.settings; let vals = st.formulaDefaults;
+  if (!vals) { vals = []; const pi = pbFormulaItems();
+    for (const [cat, name, vendor, spec] of STD_DEFAULTS) {
+      if (cat === '재벌') { const m = App.data.materials.find(x => x.cat === '재벌' && x.name === name); if (m) vals.push('m:' + m.id); continue; }
+      const it = pi.find(i => pnorm(i.cat) === pnorm(cat) && pnorm(i.name) === pnorm(name) && pnorm(i.vendor) === pnorm(vendor) && (!spec || pnorm(i.spec) === pnorm(spec)));
+      if (it) vals.push('p:' + it.key); }
+    if (!PB.book) return vals.map(v => ({ v })); /* 단가표가 없으면 저장하지 않고 다음에 다시 구성 */
+    st.formulaDefaults = vals; await App.DB.saveSettings(); }
+  return vals.map(v => ({ v }));
+}
+async function buildDefaultRows() {
+  const rows = [];
+  for (const { v } of await defaultItems()) { const m = await ensureMaterialFor(v); if (m) rows.push({ materialId: m.id, name: m.name, cat: matCat(m), recipe: recipeOf(m), price: m.price, input: '' }); }
+  return rows;
 }
 async function exportPriceBook() {
   await loadPB(); if (!PB.book) return; const wb = await App.xlNew(); const prev = new Map((PB.prev?.items || []).map(i => [i.key, i]));

@@ -1,6 +1,6 @@
 /* KDF LVT Inspection — 서비스 워커
    화면 파일은 '네트워크 우선' (업데이트 즉시 반영), 인터넷이 끊기면 저장해 둔 사본으로 실행 */
-const CACHE = 'kdf-lvt-v20261211h';
+const CACHE = 'kdf-lvt-v20261211i';
 const CORE = ['./', './index.html', './css/app.css', './js/core.js', './js/spc.js', './js/charts.js', './js/inspection.js', './js/analysis.js', './js/master.js', './js/proc.js', './js/formula.js', './js/main.js', './vendor/qrcode.js', './assets/kdf-mark.svg', './assets/icons/icon-192.png', './manifest.webmanifest'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {})); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
