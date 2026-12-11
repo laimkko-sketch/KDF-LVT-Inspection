@@ -1,0 +1,7 @@
+<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+<radialGradient id="a" cx="1" cy="1" r="1.15"><stop offset="0" stop-color="#fff"/><stop offset=".42" stop-color="#3f5fb8" stop-opacity=".55"/><stop offset="1" stop-color="#3f5fb8"/></radialGradient>
+<radialGradient id="b" cx="0" cy="1" r="1.15"><stop offset="0" stop-color="#fff"/><stop offset=".42" stop-color="#f07f3c" stop-opacity=".55"/><stop offset="1" stop-color="#f07f3c"/></radialGradient>
+<radialGradient id="c" cx="1" cy="0" r="1.15"><stop offset="0" stop-color="#fff"/><stop offset=".42" stop-color="#f7cf3a" stop-opacity=".55"/><stop offset="1" stop-color="#f7cf3a"/></radialGradient>
+<radialGradient id="d" cx="0" cy="0" r="1.15"><stop offset="0" stop-color="#fff"/><stop offset=".42" stop-color="#4fb36b" stop-opacity=".55"/><stop offset="1" stop-color="#4fb36b"/></radialGradient>
+<path fill="url(#a)" d="M4 18Q4 4 18 4H47V47H4Z"/><path fill="url(#b)" d="M53 4H82Q96 4 96 18V47H53Z"/><path fill="url(#c)" d="M4 53H47V96H18Q4 96 4 82Z"/><path fill="url(#d)" d="M53 53H96V82Q96 96 82 96H53Z"/>
+</svg>

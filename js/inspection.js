@@ -1,0 +1,371 @@
+/* ============================================================
+   검사성적서 — 입력 · 저장 · 목록 · 상세 · 출력
+   ============================================================ */
+(function () {
+'use strict';
+const { $, $$, esc, uid, today, nowStr, num, fmt, icon } = App;
+const items = () => App.data.settings.items;
+const isNum = it => it.mode !== 'okng';
+
+/* ---------- 규격 / 판정 ---------- */
+function specOf(it, r) {
+  if (it.mode === 'okng') return null;
+  if (it.mode === 'nom') {
+    const nom = num(r[it.nomKey]); if (nom == null) return { lsl: null, usl: null, target: null };
+    const tol = it.tolKey ? num(r[it.tolKey]) : num(it.tol);
+    if (tol == null) return { lsl: null, usl: null, target: nom };
+    return { lsl: +(nom - tol).toFixed(6), usl: +(nom + tol).toFixed(6), target: nom, tol };
+  }
+  return { lsl: num(it.lsl), usl: num(it.usl), target: num(it.target) };
+}
+function specText(it, sp) {
+  if (it.mode === 'okng') return `${it.ok} 기준`;
+  if (!sp) return '참고';
+  const d = it.dec ?? 3, f = v => (+v).toFixed(d).replace(/\.?0+$/, m => m.includes('.') ? '' : m);
+  if (sp.lsl != null && sp.usl != null) {
+    const mid = (sp.lsl + sp.usl) / 2, h = (sp.usl - sp.lsl) / 2;
+    if (sp.target != null && Math.abs(sp.target - mid) < 1e-9) return `${f(mid)} ± ${f(h)}`;
+    if (Math.abs(mid) < 1e-9) return `± ${f(h)}`;
+    return `${f(sp.lsl)} ~ ${f(sp.usl)}`;
+  }
+  if (sp.usl != null) return `≤ ${f(sp.usl)}`;
+  if (sp.lsl != null) return `≥ ${f(sp.lsl)}`;
+  return '참고값';
+}
+function judgeVal(it, v, sp) {
+  if (v == null || v === '') return null;
+  if (it.mode === 'okng') return v === it.ng ? false : (v === it.ok ? true : null);
+  const x = num(v); if (x == null || !sp) return null;
+  if (sp.lsl != null && x < sp.lsl - 1e-12) return false;
+  if (sp.usl != null && x > sp.usl + 1e-12) return false;
+  return (sp.lsl == null && sp.usl == null) ? null : true;
+}
+function judgeReport(r) {
+  const ng = []; let any = false;
+  items().forEach(it => { const sp = specOf(it, r); (r.vals?.[it.id] || []).slice(0, r.n).forEach(v => { const j = judgeVal(it, v, sp); if (j !== null) any = true; if (j === false && !ng.includes(it.id)) ng.push(it.id); }); });
+  return { result: !any ? null : (ng.length ? 'fail' : 'pass'), ngItems: ng };
+}
+const numVals = (r, id) => (r.vals?.[id] || []).slice(0, r.n).map(num).filter(v => v != null);
+const specStr = r => { const p = []; if (r.thk) p.push(r.thk + 'T' + (r.topT ? '/' + r.topT : '')); if (r.widNom) p.push(r.widNom); if (r.lenNom) p.push(r.lenNom); return p.join(' × '); };
+const resultPill = r => r.status !== 'done' ? '<span class="pill gray">작성중</span>' : r.result === 'pass' ? '<span class="pill ok">● 합격</span>' : r.result === 'fail' ? '<span class="pill ng">● 불합격</span>' : '<span class="pill gray">판정없음</span>';
+function nextNo(date) {
+  const d = (date || today()).replace(/-/g, '').slice(2);
+  const same = App.data.reports.filter(r => r.no && r.no.startsWith('KDF-IR-' + d)).length;
+  return `KDF-IR-${d}-${String(same + 1).padStart(2, '0')}`;
+}
+const autoTol = nom => Math.round(nom / 305 * 0.4 * 100) / 100;     // ISO 비례 공차 (기존 시스템 계산식)
+const reportsSorted = () => [...App.data.reports].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+App.Insp = { specOf, specText, judgeVal, judgeReport, numVals, specStr, resultPill, reportsSorted, items };
+
+/* ============================================================
+   입력 화면
+   ============================================================ */
+let R = null;          // 편집 중 성적서
+function blank() {
+  const last = JSON.parse(localStorage.getItem('kdf_last_insp') || '{}');
+  return { id: uid(), no: '', status: 'draft', date: today(), shift: '주간', client: last.client || '', product: '', ptn: '', lot: '', machine: last.machine || '', emboss: '', msId: '',
+    thk: '', topT: '', widNom: '', widTol: '', lenNom: '', lenTol: '', n: 5, vals: {}, photos: [], inspector: last.inspector || '', reviewer: '', approver: '', remark: '', rev: 0 };
+}
+function datalist(id, key) { const set = [...new Set(App.data.reports.map(r => r[key]).filter(Boolean))].slice(0, 80); return `<datalist id="${id}">${set.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; }
+
+function renderForm(view, params) {
+  const [mode, id] = params;
+  if (mode === 'edit' && id) { const src = App.data.reports.find(r => r.id === id); if (!src) { App.go('#/reports'); return; } R = JSON.parse(JSON.stringify(src)); }
+  else if (mode === 'copy' && id) { const src = App.data.reports.find(r => r.id === id); R = blank(); if (src) Object.assign(R, { client: src.client, product: src.product, ptn: src.ptn, machine: src.machine, emboss: src.emboss, msId: src.msId, thk: src.thk, topT: src.topT, widNom: src.widNom, widTol: src.widTol, lenNom: src.lenNom, lenTol: src.lenTol, n: src.n }); }
+  else R = blank();
+  const editing = mode === 'edit';
+  App.setHeader(editing ? '검사성적서 수정' : '새 검사성적서', editing ? R.no : '측정값을 입력하면 자동 판정됩니다',
+    `<button class="btn" id="b-prev">${icon('print')}<span class="lbl">미리보기·인쇄</span></button>`);
+  const f = (k, label, extra = '', type = 'text') => `<div class="field ${extra.includes('must') ? 'must' : ''}"><label>${label}</label><input data-k="${k}" type="${type}" value="${esc(R[k])}" ${extra.replace('must', '')}></div>`;
+  const msOpts = App.data.masters.map(m => `<option value="${m.id}" ${R.msId === m.id ? 'selected' : ''}>${esc(m.code)} · ${esc(m.product || '')} ${m.color ? '(' + esc(m.color) + ')' : ''}</option>`).join('');
+  view.innerHTML = `
+  ${editing && R.status === 'done' ? `<div class="banner warn">${icon('info')}<div>완료된 성적서를 수정하고 있습니다. 저장하면 개정 번호(Rev.${(R.rev || 0) + 1})가 올라가고 수정 일시가 기록됩니다.</div></div>` : ''}
+  <div class="card"><div class="card-h"><h3>기본 정보</h3><span class="hint">${R.no ? esc(R.no) : '성적서 번호는 저장 시 자동 부여'}</span></div><div class="card-b">
+    <div class="fgrid">
+      ${f('date', '검사일 <span class="req">*</span>', '', 'date')}
+      <div class="field"><label>주간 / 야간</label><select data-k="shift"><option ${R.shift === '주간' ? 'selected' : ''}>주간</option><option ${R.shift === '야간' ? 'selected' : ''}>야간</option></select></div>
+      ${f('client', '거래처', 'list="dl-client" placeholder="예) SHAW"')}
+      ${f('product', '제품명', 'list="dl-product" placeholder="예) Bevel LVT"')}
+      ${f('ptn', 'PTN No.', 'list="dl-ptn" placeholder="AW-"')}
+      ${f('lot', 'PO / LOT No.', 'placeholder="PO-"')}
+      ${f('machine', '호기 / 설비', 'list="dl-machine" placeholder="예) IN-LINE 1호기"')}
+      ${f('emboss', '엠보', 'placeholder="예) 세미와일드"')}
+      <div class="field fspan2"><label>마스터 샘플 연결</label><select data-k="msId"><option value="">선택 안 함</option>${msOpts}</select></div>
+    </div>
+    ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}${datalist('dl-machine', 'machine')}
+  </div></div>
+
+  <div class="card"><div class="card-h"><h3>제품 규격</h3><span class="hint" id="spec-str"></span></div><div class="card-b">
+    <div class="fgrid">
+      ${f('thk', '두께 T (mm)', 'step="0.01" inputmode="decimal" placeholder="2.5"', 'number')}
+      ${f('topT', '상지(투명) mm', 'step="0.01" inputmode="decimal" placeholder="0.50"', 'number')}
+      ${f('widNom', '폭 기준 (mm)', 'step="0.01" inputmode="decimal" placeholder="177.8"', 'number')}
+      ${f('widTol', '폭 공차 ± (자동)', 'step="0.01" inputmode="decimal"', 'number')}
+      ${f('lenNom', '길이 기준 (mm)', 'step="0.01" inputmode="decimal" placeholder="1219.2"', 'number')}
+      ${f('lenTol', '길이 공차 ± (자동)', 'step="0.01" inputmode="decimal"', 'number')}
+    </div>
+    <div class="help muted" style="font-size:11.5px;margin-top:8px">두께 규격은 기준 ±0.127mm(ASTM F386). 폭·길이 공차는 기준치수 ÷ 305 × 0.4 로 자동 계산되며 직접 수정할 수 있습니다.</div>
+  </div></div>
+
+  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 키로 다음 칸 이동</span><div class="sp"></div>
+      <span style="font-size:12px;color:var(--t2);font-weight:650">시료 수</span>
+      <select class="inp" id="n-sel" style="width:auto;padding:6px 10px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<option ${i === R.n ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
+    <div class="card-b" style="padding:12px"><div class="sheet-wrap"><table class="sheet" id="sheet"></table></div></div></div>
+
+  <div class="card"><div class="card-h"><h3>제품 사진</h3><span class="hint">자동 압축 저장 (긴 변 1600px · 약 0.2~0.4MB)</span></div><div class="card-b">
+    <div class="photos" id="photos"></div><input type="file" id="ph-in" accept="image/*" multiple hidden></div></div>
+
+  <div class="card"><div class="card-h"><h3>결재 · 비고</h3></div><div class="card-b">
+    <div class="fgrid">
+      <div class="field must"><label>검사자(작성) <span class="req">*</span> — 필수</label><input data-k="inspector" value="${esc(R.inspector)}" placeholder="성명을 입력해야 완료할 수 있습니다"></div>
+      ${f('reviewer', '검토자')}${f('approver', '승인자')}
+      <div class="field" style="grid-column:1/-1"><label>특이사항 / 조치내용</label><textarea data-k="remark">${esc(R.remark)}</textarea></div>
+    </div></div></div>
+
+  <div class="card actbar" style="position:sticky;bottom:12px;z-index:20;border-color:#d5ddeb;box-shadow:0 12px 40px rgba(16,30,54,.15)"><div class="card-b" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px 16px">
+    <span id="live-verdict"></span><span class="muted" id="live-ng" style="font-size:12px"></span><div style="flex:1"></div>
+    ${editing ? `<button class="btn ghost" onclick="history.back()">취소</button>` : ''}
+    <button class="btn" id="b-draft">${icon('save')} 임시저장</button>
+    <button class="btn grad" id="b-done">✓ 검사 완료</button>
+  </div></div>`;
+
+  // 바인딩
+  $$('[data-k]', view).forEach(el => el.addEventListener('input', () => {
+    const k = el.dataset.k; R[k] = el.value;
+    if ((k === 'widNom' || k === 'lenNom')) { const t = k === 'widNom' ? 'widTol' : 'lenTol'; const nom = num(el.value); const tEl = $(`[data-k="${t}"]`, view);
+      if (nom && (!tEl.value || tEl.dataset.auto)) { tEl.value = autoTol(nom); tEl.dataset.auto = 1; R[t] = tEl.value; } }
+    if (k === 'widTol' || k === 'lenTol') delete el.dataset.auto;
+    if (['thk', 'topT', 'widNom', 'widTol', 'lenNom', 'lenTol'].includes(k)) { buildSheet(); }
+    updSpec();
+  }));
+  $('#n-sel').onchange = e => { R.n = +e.target.value; buildSheet(); };
+  $('#b-draft').onclick = () => save(false);
+  $('#b-done').onclick = () => save(true);
+  $('#b-prev').onclick = () => { collect(); printReports([{ ...R, ...judgeReport(R), no: R.no || '(미저장)' }]); };
+  $('#ph-in').onchange = async e => { await addPhotos([...e.target.files]); e.target.value = ''; };
+  buildSheet(); renderPhotos(); updSpec();
+}
+function updSpec() { const el = $('#spec-str'); if (el) el.textContent = specStr(R) ? 'SPEC  ' + specStr(R) : ''; }
+function collect() { $$('#view [data-k]').forEach(el => { R[el.dataset.k] = el.value; }); }
+
+function buildSheet() {
+  const tbl = $('#sheet'); if (!tbl) return;
+  const n = R.n; let grp = null;
+  let h = `<thead><tr><th class="lab">항목 / 규격</th>${Array.from({ length: n }, (_, i) => `<th>#${i + 1}</th>`).join('')}<th>X̄ · 판정</th></tr></thead><tbody>`;
+  items().forEach(it => {
+    if (it.grp !== grp) { grp = it.grp; h += `<tr class="grp"><td class="lab" style="background:#eef2f9">${esc(grp)}</td><td colspan="${n + 1}"></td></tr>`; }
+    const sp = specOf(it, R); const vals = R.vals[it.id] || [];
+    h += `<tr data-it="${it.id}"><td class="lab"><b>${esc(it.name)}</b><small>${esc(specText(it, sp))} ${it.unit ? esc(it.unit) : ''}</small></td>`;
+    for (let i = 0; i < n; i++) {
+      const v = vals[i] ?? '';
+      if (it.mode === 'okng') h += `<td class="in"><select data-i="${i}"><option value=""></option><option ${v === it.ok ? 'selected' : ''}>${esc(it.ok)}</option><option ${v === it.ng ? 'selected' : ''}>${esc(it.ng)}</option></select></td>`;
+      else h += `<td class="in"><input type="number" step="any" inputmode="decimal" data-i="${i}" value="${esc(v)}"></td>`;
+    }
+    h += `<td class="res" data-res></td></tr>`;
+  });
+  tbl.innerHTML = h + '</tbody>';
+  $$('tr[data-it]', tbl).forEach(tr => { judgeRow(tr); });
+  tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr) return; const id = tr.dataset.it, i = +e.target.dataset.i;
+    (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(tr); live(); };
+  tbl.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const ins = $$('td.in input, td.in select', tbl); const k = ins.indexOf(e.target); if (k >= 0 && ins[k + 1]) ins[k + 1].focus(); };
+  live();
+}
+function judgeRow(tr) {
+  const it = items().find(x => x.id === tr.dataset.it); const sp = specOf(it, R);
+  $$('td.in', tr).forEach(td => { const el = td.firstElementChild; const j = judgeVal(it, el.value, sp); td.classList.toggle('ok', j === true); td.classList.toggle('ng', j === false); });
+  const res = $('[data-res]', tr);
+  if (it.mode === 'okng') { const v = (R.vals[it.id] || []).slice(0, R.n); const ng = v.filter(x => x === it.ng).length, fill = v.filter(Boolean).length;
+    res.innerHTML = !fill ? '<span class="muted">—</span>' : ng ? `<span class="pill ng">NG ${ng}</span>` : '<span class="pill ok">OK</span>'; return; }
+  const v = numVals(R, it.id); if (!v.length) { res.innerHTML = '<span class="muted">—</span>'; return; }
+  const m = SPC.mean(v); const bad = v.some(x => judgeVal(it, x, sp) === false); const hasSpec = sp && (sp.lsl != null || sp.usl != null);
+  res.innerHTML = `<b class="mono">${fmt(m, it.dec ?? 3)}</b><br>${!hasSpec ? '<span class="muted" style="font-size:11px">참고</span>' : bad ? '<span class="pill ng">NG</span>' : '<span class="pill ok">OK</span>'}`;
+}
+function live() {
+  const j = judgeReport(R); const el = $('#live-verdict'); if (!el) return;
+  el.innerHTML = j.result === 'pass' ? '<span class="verdict ok">● 종합 합격</span>' : j.result === 'fail' ? '<span class="verdict ng">● 종합 불합격</span>' : '<span class="verdict na">판정 대기</span>';
+  $('#live-ng').textContent = j.ngItems.length ? 'NG: ' + j.ngItems.map(id => items().find(i => i.id === id)?.name).join(', ') : '';
+}
+
+/* 사진 */
+async function addPhotos(files) {
+  for (const f of files) {
+    if (!f.type.startsWith('image/')) continue;
+    try { const p = await App.compressImage(f); await App.DB.putPhoto(p); R.photos.push({ id: p.id, cap: '' });
+      App.toast(`사진 추가 (${(f.size / 1048576).toFixed(1)}MB → ${(p.bytes / 1048576).toFixed(2)}MB)`, 'ok'); }
+    catch (e) { App.toast(e.message, 'err'); }
+  }
+  renderPhotos();
+}
+async function renderPhotos() {
+  const box = $('#photos'); if (!box) return;
+  let h = '';
+  for (const ph of R.photos) { const p = await App.DB.getPhoto(ph.id);
+    h += `<div class="ph" data-id="${ph.id}">${p ? `<img src="${p.thumb}" data-zoom="${ph.id}">` : ''}<button class="x" data-del="${ph.id}" title="삭제">✕</button><div class="cap" contenteditable="true" data-cap="${ph.id}" style="outline:none">${esc(ph.cap || '설명 입력')}</div></div>`; }
+  h += `<label class="ph add" for="ph-in">${icon('cam')}사진 추가<br><span style="font-weight:500;font-size:11px">촬영 또는 앨범</span></label>`;
+  box.innerHTML = h;
+  box.onclick = e => { const z = e.target.dataset.zoom, d = e.target.dataset.del; if (z) App.lightbox(z); if (d) { R.photos = R.photos.filter(p => p.id !== d); R._removed = (R._removed || []).concat(d); renderPhotos(); } };
+  $$('[data-cap]', box).forEach(c => { c.onfocus = () => { if (c.textContent === '설명 입력') c.textContent = ''; }; c.onblur = () => { const ph = R.photos.find(p => p.id === c.dataset.cap); ph.cap = c.textContent.trim(); if (!ph.cap) c.textContent = '설명 입력'; }; });
+}
+
+async function save(done) {
+  collect();
+  if (!R.date) { App.toast('검사일을 입력하세요', 'err'); return; }
+  if (done && !String(R.inspector || '').trim()) {
+    App.toast('검사자(작성자) 성명을 입력해야 완료할 수 있습니다', 'err');
+    const el = $('[data-k="inspector"]'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); el.parentElement.classList.add('shake'); setTimeout(() => el.parentElement.classList.remove('shake'), 400); return;
+  }
+  const j = judgeReport(R);
+  if (done && j.result === null && !(await App.confirm('입력된 측정값이 없습니다. 그래도 완료 처리할까요?'))) return;
+  const wasDone = App.data.reports.find(x => x.id === R.id)?.status === 'done';
+  const removed = R._removed || []; delete R._removed;
+  Object.assign(R, j, { updatedAt: nowStr() });
+  R.vals = Object.fromEntries(Object.entries(R.vals).map(([k, v]) => [k, v.slice(0, R.n)]));
+  if (!R.no) R.no = nextNo(R.date);
+  if (!R.createdAt) R.createdAt = nowStr();
+  if (done) { if (wasDone) R.rev = (R.rev || 0) + 1; R.status = 'done'; R.completedAt = R.completedAt || nowStr(); }
+  await App.DB.put('reports', R);
+  for (const id of removed) await App.DB.delPhoto(id);
+  localStorage.setItem('kdf_last_insp', JSON.stringify({ inspector: R.inspector, client: R.client, machine: R.machine }));
+  App.toast(done ? `검사 완료 · ${R.no}` : `임시저장 · ${R.no}`, 'ok');
+  App.go('#/report/' + R.id);
+}
+
+/* ============================================================
+   목록
+   ============================================================ */
+const LF = { q: '', from: '', to: '', res: '', st: '', view: 'sum' };
+function renderList(view) {
+  App.setHeader('검사성적서 목록', '저장된 성적서 데이터 관리',
+    `<button class="btn" id="b-csv">${icon('down')}<span class="lbl">엑셀(CSV)</span></button><button class="btn" id="b-plist">${icon('print')}<span class="lbl">목록 인쇄</span></button><a class="btn pri" href="#/inspect/new">${icon('plus')}<span class="lbl">새 성적서</span></a>`);
+  view.innerHTML = `
+  <div class="card"><div class="card-b" style="padding:12px 14px"><div class="filters">
+    <input class="inp" id="f-q" placeholder="번호·거래처·제품·PTN·LOT·검사자" style="min-width:220px;flex:1" value="${esc(LF.q)}">
+    <input class="inp" type="date" id="f-from" value="${LF.from}"><span class="muted">~</span><input class="inp" type="date" id="f-to" value="${LF.to}">
+    <select class="inp" id="f-res"><option value="">전체 판정</option><option value="pass">합격</option><option value="fail">불합격</option></select>
+    <select class="inp" id="f-st"><option value="">전체 상태</option><option value="done">완료</option><option value="draft">작성중</option></select>
+    <div class="seg" id="f-view"><button data-v="sum">요약</button><button data-v="items">항목별 평균</button><button data-v="raw">측정값 전체</button></div>
+  </div></div></div>
+  <div class="card"><div class="card-h"><h3 id="l-cnt"></h3><span class="hint" id="l-sub"></span></div><div class="tw" style="max-height:calc(100vh - 290px)"><table class="t" id="l-tbl"></table></div></div>`;
+  $('#f-res').value = LF.res; $('#f-st').value = LF.st;
+  const upd = () => { LF.q = $('#f-q').value; LF.from = $('#f-from').value; LF.to = $('#f-to').value; LF.res = $('#f-res').value; LF.st = $('#f-st').value; drawList(); };
+  ['f-q', 'f-from', 'f-to', 'f-res', 'f-st'].forEach(id => $('#' + id).addEventListener('input', upd));
+  $('#f-view').onclick = e => { const v = e.target.dataset.v; if (v) { LF.view = v; drawList(); } };
+  $('#b-csv').onclick = () => exportCSV(filtered());
+  $('#b-plist').onclick = () => printList(filtered());
+  drawList();
+}
+function filtered() {
+  const q = LF.q.trim().toLowerCase();
+  return reportsSorted().filter(r => (!LF.from || r.date >= LF.from) && (!LF.to || r.date <= LF.to) && (!LF.res || r.result === LF.res) && (!LF.st || r.status === LF.st)
+    && (!q || [r.no, r.client, r.product, r.ptn, r.lot, r.inspector, r.machine].join(' ').toLowerCase().includes(q)));
+}
+function drawList() {
+  $$('#f-view button').forEach(b => b.classList.toggle('on', b.dataset.v === LF.view));
+  const list = filtered(); const tbl = $('#l-tbl');
+  const pass = list.filter(r => r.result === 'pass').length, fail = list.filter(r => r.result === 'fail').length;
+  $('#l-cnt').textContent = `총 ${list.length}건`; $('#l-sub').textContent = `합격 ${pass} · 불합격 ${fail}` + (pass + fail ? ` · 합격률 ${(pass / (pass + fail) * 100).toFixed(1)}%` : '');
+  if (!list.length) { tbl.innerHTML = `<tr><td><div class="empty">${icon('list')}조건에 맞는 성적서가 없습니다</div></td></tr>`; return; }
+  const its = items();
+  if (LF.view === 'sum') {
+    tbl.innerHTML = `<thead><tr><th>성적서 번호</th><th>검사일</th><th>주야</th><th>거래처</th><th>제품 / PTN</th><th>LOT</th><th>규격</th><th>호기</th><th class="num">n</th><th>판정</th><th>NG 항목</th><th>검사자</th><th>📷</th></tr></thead><tbody>` +
+      list.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.no)}</b>${r.rev ? ` <span class="pill blue">Rev.${r.rev}</span>` : ''}</td><td>${r.date}</td><td>${esc(r.shift)}</td><td>${esc(r.client)}</td><td>${esc(r.product)}${r.ptn ? ' <span class="muted">' + esc(r.ptn) + '</span>' : ''}</td><td>${esc(r.lot)}</td><td class="mono">${esc(specStr(r))}</td><td>${esc(r.machine)}</td><td class="num">${r.n}</td><td>${resultPill(r)}</td><td style="color:var(--ng);font-size:12px">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ')}</td><td>${esc(r.inspector)}</td><td class="muted">${r.photos?.length || ''}</td></tr>`).join('') + '</tbody>';
+  } else if (LF.view === 'items') {
+    const nums = its.filter(isNum);
+    tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>판정</th>${nums.map(i => `<th class="num">${esc(i.name)}<br><span style="font-weight:500">X̄ ${esc(i.unit || '')}</span></th>`).join('')}</tr></thead><tbody>` +
+      list.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.no)}</b></td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${resultPill(r)}</td>${nums.map(i => { const v = numVals(r, i.id); const ng = v.some(x => judgeVal(i, x, specOf(i, r)) === false); return `<td class="num mono" style="${ng ? 'color:var(--ng);font-weight:800' : ''}">${v.length ? fmt(SPC.mean(v), i.dec ?? 3) : '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
+  } else {
+    const rows = []; list.forEach(r => its.forEach(i => { const vals = (r.vals?.[i.id] || []).slice(0, r.n); vals.forEach((v, k) => { if (v === '' || v == null) return; rows.push({ r, i, k, v }); }); }));
+    tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>호기</th><th>항목</th><th class="num">시료</th><th class="num">측정값</th><th>규격</th><th>판정</th></tr></thead><tbody>` +
+      rows.slice(0, 3000).map(({ r, i, k, v }) => { const sp = specOf(i, r), j = judgeVal(i, v, sp); return `<tr class="click" data-id="${r.id}"><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${esc(r.machine)}</td><td>${esc(i.name)}</td><td class="num">${k + 1}</td><td class="num mono"><b>${esc(v)}</b></td><td class="mono muted">${esc(specText(i, sp))}</td><td>${j === true ? '<span class="pill ok">OK</span>' : j === false ? '<span class="pill ng">NG</span>' : ''}</td></tr>`; }).join('') + '</tbody>' +
+      (rows.length > 3000 ? `<tr><td colspan="10" class="muted">화면에는 3,000행까지 표시 · 전체는 엑셀(CSV)로 내보내세요</td></tr>` : '');
+  }
+  tbl.onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) App.go('#/report/' + tr.dataset.id); };
+}
+function exportCSV(list) {
+  const its = items();
+  const rows = [['성적서번호', '상태', '검사일', '주야', '거래처', '제품', 'PTN', 'LOT', '호기', '엠보', '두께T', '상지', '폭기준', '폭공차', '길이기준', '길이공차', '항목', '그룹', '단위', '시료', '측정값', 'LSL', 'USL', '판정', '종합판정', '검사자', '검토', '승인', 'Rev']];
+  list.forEach(r => its.forEach(i => { const sp = specOf(i, r); (r.vals?.[i.id] || []).slice(0, r.n).forEach((v, k) => { if (v === '' || v == null) return; const j = judgeVal(i, v, sp);
+    rows.push([r.no, r.status === 'done' ? '완료' : '작성중', r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, r.emboss, r.thk, r.topT, r.widNom, r.widTol, r.lenNom, r.lenTol, i.name, i.grp, i.unit || '', k + 1, v, sp?.lsl ?? '', sp?.usl ?? '', j === true ? 'OK' : j === false ? 'NG' : '', r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '', r.inspector, r.reviewer, r.approver, r.rev || 0]); }); }));
+  App.csv(`KDF_검사데이터_${today()}.csv`, rows); App.toast(`${rows.length - 1}행 내보내기 완료`, 'ok');
+}
+function printList(list) {
+  const its = items();
+  const body = `<table><thead><tr><th>No</th><th>성적서 번호</th><th>검사일</th><th>거래처</th><th>제품/PTN</th><th>LOT</th><th>규격</th><th>호기</th><th>판정</th><th>NG 항목</th><th>검사자</th></tr></thead><tbody>${list.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.product)} ${esc(r.ptn)}</td><td>${esc(r.lot)}</td><td>${esc(specStr(r))}</td><td>${esc(r.machine)}</td><td class="${r.result === 'fail' ? 'ng' : ''}">${r.status !== 'done' ? '작성중' : r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '-'}</td><td>${(r.ngItems || []).map(id => esc(its.find(x => x.id === id)?.name || id)).join(', ')}</td><td>${esc(r.inspector)}</td></tr>`).join('')}</tbody></table>`;
+  App.print(App.docHTML({ title: '검사성적서 관리대장', sub: 'INSPECTION REPORT LEDGER', no: `총 ${list.length}건<br>${LF.from || ''}${LF.from || LF.to ? ' ~ ' : ''}${LF.to || ''}`, body }));
+}
+
+/* ============================================================
+   상세
+   ============================================================ */
+async function renderDetail(view, [id]) {
+  const r = App.data.reports.find(x => x.id === id); if (!r) { App.go('#/reports'); return; }
+  App.setHeader(r.no, `${r.date} · ${r.client || ''} ${r.product || ''}`,
+    `<button class="btn" id="b-copy">${icon('copy')}<span class="lbl">복제</span></button><a class="btn" href="#/inspect/edit/${r.id}">${icon('edit')}<span class="lbl">수정</span></a><button class="btn pri" id="b-print">${icon('print')}<span class="lbl">성적서 출력</span></button>`);
+  const its = items(); const ms = App.data.masters.find(m => m.id === r.msId);
+  const v = r.status !== 'done' ? ['na', '작성중 (미완료)'] : r.result === 'pass' ? ['ok', '● 종합 합격'] : r.result === 'fail' ? ['ng', '● 종합 불합격'] : ['na', '판정 없음'];
+  let rows = '', grp = null;
+  its.forEach(it => { const vals = (r.vals?.[it.id] || []).slice(0, r.n); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r);
+    if (it.grp !== grp) { grp = it.grp; rows += `<tr><td colspan="${r.n + 4}" style="background:#eef2f9;font-weight:800;font-size:11.5px;color:var(--navy3)">${esc(grp)}</td></tr>`; }
+    const nv = numVals(r, it.id); const m = nv.length ? SPC.mean(nv) : null; const bad = vals.some(x => judgeVal(it, x, sp) === false);
+    rows += `<tr><td><b>${esc(it.name)}</b><br><span class="muted" style="font-size:11px">${esc(it.method || '')}</span></td><td class="mono" style="font-size:12px">${esc(specText(it, sp))} ${esc(it.unit || '')}</td>
+      ${Array.from({ length: r.n }, (_, i) => { const x = vals[i]; const j = judgeVal(it, x, sp); return `<td class="num mono" style="${j === false ? 'color:var(--ng);font-weight:800;background:#fdf1f2' : ''}">${x === '' || x == null ? '<span class="muted">—</span>' : esc(x)}</td>`; }).join('')}
+      <td class="num mono"><b>${m != null ? fmt(m, it.dec ?? 3) : ''}</b>${nv.length > 1 ? `<br><span class="muted" style="font-size:11px">R ${fmt(Math.max(...nv) - Math.min(...nv), it.dec ?? 3)}</span>` : ''}</td>
+      <td>${bad ? '<span class="pill ng">NG</span>' : (sp && (sp.lsl != null || sp.usl != null)) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td></tr>`; });
+  view.innerHTML = `
+  <div class="card"><div class="card-b" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <span class="verdict ${v[0]}">${v[1]}</span>
+    <div style="flex:1;min-width:200px"><div style="font-weight:800;font-size:16px">${esc(r.product || '제품명 미입력')} ${r.ptn ? `<span class="muted">${esc(r.ptn)}</span>` : ''}</div>
+      <div class="muted" style="font-size:12.5px;margin-top:2px">${(r.ngItems || []).length ? 'NG 항목: <b style="color:var(--ng)">' + r.ngItems.map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') + '</b>' : '모든 판정 항목이 규격 이내입니다'}</div></div>
+    <div class="muted" style="font-size:12px;text-align:right">작성 ${esc(r.createdAt || '')}<br>수정 ${esc(r.updatedAt || '')}${r.rev ? ` · Rev.${r.rev}` : ''}</div>
+  </div></div>
+  <div class="card"><div class="card-h"><h3>기본 정보</h3></div><div class="card-b"><div class="kv">
+    ${[['검사일', r.date + ' · ' + r.shift], ['거래처', r.client], ['제품명', r.product], ['PTN', r.ptn], ['PO / LOT', r.lot], ['호기', r.machine], ['엠보', r.emboss], ['규격', specStr(r)], ['시료 수', r.n], ['마스터 샘플', ms ? `<a href="#/masters/${ms.id}">${esc(ms.code)}</a>` : '—'], ['검사자', `<b>${esc(r.inspector) || '<span style="color:var(--ng)">미입력</span>'}</b>`], ['검토 / 승인', `${esc(r.reviewer) || '—'} / ${esc(r.approver) || '—'}`]]
+      .map(([k, val]) => `<div><small>${k}</small><b>${typeof val === 'string' && val.startsWith('<') ? val : esc(val ?? '') || '—'}</b></div>`).join('')}
+  </div></div></div>
+  <div class="card"><div class="card-h"><h3>측정 결과</h3></div><div class="tw"><table class="t"><thead><tr><th>항목</th><th>규격</th>${Array.from({ length: r.n }, (_, i) => `<th class="num">#${i + 1}</th>`).join('')}<th class="num">X̄ / R</th><th>판정</th></tr></thead><tbody>${rows || `<tr><td colspan="9"><div class="empty">측정값이 없습니다</div></td></tr>`}</tbody></table></div></div>
+  ${r.photos?.length ? `<div class="card"><div class="card-h"><h3>제품 사진</h3><span class="hint">${r.photos.length}장 · 누르면 확대</span></div><div class="card-b"><div class="photos" id="d-photos"></div></div></div>` : ''}
+  ${r.remark ? `<div class="card"><div class="card-h"><h3>특이사항 / 조치내용</h3></div><div class="card-b" style="white-space:pre-wrap;line-height:1.6">${esc(r.remark)}</div></div>` : ''}
+  <div class="btns" style="justify-content:space-between"><button class="btn danger" id="b-del">${icon('trash')} 삭제</button><a class="btn" href="#/analysis">${icon('chart')} 이 데이터로 분석하기</a></div>`;
+  if (r.photos?.length) { let h = ''; for (const ph of r.photos) { const p = await App.DB.getPhoto(ph.id); if (p) h += `<div class="ph"><img src="${p.thumb}" data-zoom="${ph.id}">${ph.cap ? `<div class="cap">${esc(ph.cap)}</div>` : ''}</div>`; } $('#d-photos').innerHTML = h; $('#d-photos').onclick = e => e.target.dataset.zoom && App.lightbox(e.target.dataset.zoom); }
+  $('#b-print').onclick = () => printReports([r]);
+  $('#b-copy').onclick = () => App.go('#/inspect/copy/' + r.id);
+  $('#b-del').onclick = async () => { if (!(await App.confirm(`<b>${esc(r.no)}</b> 성적서를 삭제할까요?<br>사진도 함께 삭제되며 되돌릴 수 없습니다.`, '삭제', true))) return;
+    for (const ph of r.photos || []) await App.DB.delPhoto(ph.id); await App.DB.del('reports', r.id); App.toast('삭제했습니다'); App.go('#/reports'); };
+}
+
+/* ============================================================
+   성적서 출력 (KDF BI + KDF 지적자산 표기)
+   ============================================================ */
+async function printReports(list) {
+  const its = items(); let docs = '';
+  for (const r of list) {
+    const ms = App.data.masters.find(m => m.id === r.msId);
+    const info = `<table class="info"><tr><th>성적서 번호</th><td>${esc(r.no)}</td><th>검사일</th><td>${esc(r.date)} (${esc(r.shift)})</td><th>거래처</th><td>${esc(r.client)}</td></tr>
+      <tr><th>제품명</th><td>${esc(r.product)}</td><th>PTN No.</th><td>${esc(r.ptn)}</td><th>PO/LOT</th><td>${esc(r.lot)}</td></tr>
+      <tr><th>규격</th><td>${esc(specStr(r))}</td><th>호기</th><td>${esc(r.machine)}</td><th>마스터샘플</th><td>${ms ? esc(ms.code) : '-'}</td></tr></table>`;
+    const N = r.n; let numRows = '', visRows = '';
+    its.forEach(it => { const vals = (r.vals?.[it.id] || []).slice(0, N); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false);
+      if (it.mode === 'okng') { visRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
+      const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null);
+      numRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>${Array.from({ length: N }, (_, i) => `<td class="${judgeVal(it, vals[i], sp) === false ? 'ng' : ''}">${esc(vals[i] ?? '')}</td>`).join('')}<td><b>${nv.length ? fmt(SPC.mean(nv), it.dec ?? 3) : ''}</b></td><td class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td></tr>`; });
+    const head = `<tr><th style="width:17%">검사 항목</th><th style="width:12%">시험방법</th><th style="width:13%">규격</th>${Array.from({ length: N }, (_, i) => `<th>#${i + 1}</th>`).join('')}<th>X̄</th><th>판정</th></tr>`;
+    let photos = '';
+    if (r.photos?.length) { const fig = []; for (const ph of r.photos.slice(0, 6)) { const p = await App.DB.getPhoto(ph.id); if (p) fig.push(`<figure><img src="${p.full}"><figcaption>${esc(ph.cap || '')}</figcaption></figure>`); } photos = `<div class="sec">제품 사진</div><div class="doc-photos">${fig.join('')}</div>`; }
+    const verdict = r.status !== 'done' ? '작성중 (미완료 문서)' : r.result === 'pass' ? '합 격 (PASS)' : r.result === 'fail' ? '불 합 격 (FAIL)' : '-';
+    const body = `${info}
+      <div class="sec">치수 · 물성 측정 결과</div><table>${head}${numRows || `<tr><td colspan="${N + 5}">-</td></tr>`}</table>
+      ${visRows ? `<div class="sec">외관 검사</div><table>${head.replace('<th>X̄</th>', '')}${visRows}</table>` : ''}
+      <table style="margin-top:10px"><tr><th style="width:17%">종합 판정</th><td class="verdict-big ${r.result === 'fail' ? 'ng' : ''}">${verdict}</td><th style="width:12%">NG 항목</th><td style="text-align:left">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') || '없음'}</td></tr>
+      <tr><th>특이사항</th><td colspan="3" style="text-align:left;white-space:pre-wrap;height:34px">${esc(r.remark || '')}</td></tr></table>
+      ${photos}
+      <div class="doc-sign"><table><tr><th rowspan="2" style="width:28px">결<br>재</th><th>작성(검사자)</th><th>검토</th><th>승인</th></tr><tr><td><b>${esc(r.inspector)}</b></td><td>${esc(r.reviewer)}</td><td>${esc(r.approver)}</td></tr></table></div>`;
+    docs += App.docHTML({ title: '검 사 성 적 서', sub: 'INSPECTION REPORT · LVT', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)}<br>검사자 ${esc(r.inspector || '-')}`, body });
+  }
+  App.print(docs);
+}
+App.Insp.printReports = printReports;
+
+App.routes.inspect = { nav: 'inspect', render: renderForm };
+App.routes.reports = { nav: 'reports', render: renderList };
+App.routes.report = { nav: 'reports', render: renderDetail };
+})();
