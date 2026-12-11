@@ -4,7 +4,7 @@
 (function () {
 'use strict';
 const { $, $$, esc, fmt, fmtN, icon } = App;
-const S = { from: '', to: '', client: '', ptn: '', machine: '', shift: '', item: 'thk', cc: 'xr', grp: 'machine', sx: 'thk', sy: 'lf1', last: 0 };
+const S = { from: '', to: '', client: '', ptn: '', machine: '', shift: '', item: 'thk', cc: 'xr', grp: 'machine', sx: 'thk', sy: 'wl', last: 0 };
 
 function baseList() {
   return App.data.reports.filter(r => r.status === 'done' && (!S.from || r.date >= S.from) && (!S.to || r.date <= S.to)
@@ -22,9 +22,9 @@ function itemData(it, list) {
     const noms = [...new Set(rows.map(x => x.sp?.target).filter(v => v != null))];
     if (noms.length <= 1) { const sp = rows.find(x => x.sp && x.sp.lsl != null)?.sp; if (sp) ({ lsl, usl, target } = sp); }
     else {
-      dev = true; const tol = +modeOf(rows.map(x => x.sp?.tol).filter(v => v != null)); lsl = -tol; usl = tol; target = 0;
+      dev = true; const sps = rows.map(x => x.sp).filter(sp => sp && sp.lsl != null && sp.target != null); lsl = +(+modeOf(sps.map(sp => (sp.lsl - sp.target).toFixed(4)))).toFixed(4); usl = +(+modeOf(sps.map(sp => (sp.usl - sp.target).toFixed(4)))).toFixed(4); target = 0; const tol = `${usl >= 0 ? '+' : ''}${usl} / ${lsl}`;
       rows.forEach(x => { x.v = x.v.map(v => +(v - (x.sp?.target ?? 0)).toFixed(6)); });
-      note = `기준치수가 다른 제품(${noms.length}종)이 섞여 있어 편차(측정값 − 기준값)로 분석합니다. 공차는 최빈값 ±${tol} 적용 · 제품/PTN 필터로 좁히면 실측값으로 분석됩니다.`;
+      note = `기준치수가 다른 제품(${noms.length}종)이 섞여 있어 편차(측정값 − 기준값)로 분석합니다. 공차는 최빈값 ${tol} 적용 · 제품/PTN 필터로 좁히면 실측값으로 분석됩니다.`;
     }
   } else { lsl = App.num(it.lsl); usl = App.num(it.usl); target = App.num(it.target); }
   return { rows, subgroups: rows.map(x => x.v), lsl, usl, target, dev, note };
@@ -39,6 +39,8 @@ function render(view) {
   const sel = (id, label, k) => `<select class="inp" id="${id}"><option value="">${label}</option>${uniq(k).map(v => `<option ${S[id.slice(2)] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
   const nums = App.Insp.items().filter(i => i.mode !== 'okng');
   if (!nums.find(i => i.id === S.item)) S.item = nums[0]?.id;
+  if (!nums.find(i => i.id === S.sx)) S.sx = nums[0]?.id;
+  if (!nums.find(i => i.id === S.sy)) S.sy = (nums[1] || nums[0])?.id;
   view.innerHTML = `
   <div class="card"><div class="card-b" style="padding:12px 14px"><div class="filters">
     <input class="inp" type="date" id="a-from" value="${S.from}"><span class="muted">~</span><input class="inp" type="date" id="a-to" value="${S.to}">
@@ -131,7 +133,7 @@ function draw() {
   const d = itemData(it, list); const a = SPC.analyze(d.subgroups, d.lsl, d.usl, d.target);
   // KPI
   const pass = list.filter(r => r.result === 'pass').length, fail = list.filter(r => r.result === 'fail').length;
-  const meas = list.reduce((s, r) => s + its.reduce((t, i) => t + (r.vals?.[i.id] || []).slice(0, r.n).filter(v => v !== '' && v != null).length, 0), 0);
+  const meas = list.reduce((s, r) => s + its.reduce((t, i) => t + App.Insp.cells(r, i).filter(v => v !== '' && v != null).length, 0), 0);
   $('#a-kpi').innerHTML = [['분석 대상 성적서', list.length, '건', '#4865c0'], ['누적 측정 데이터', fmtN(meas, 0), '개', '#7c5cd6'], ['합격률', pass + fail ? (pass / (pass + fail) * 100).toFixed(1) : '—', '%', '#4fb36b'], [`${it.name} Cpk`, a.cpk != null ? a.cpk.toFixed(2) : '—', '', cpkColor(a.cpk)]]
     .map(([l, v, u, c]) => `<div class="kpi" style="--c:${c}"><div class="l">${esc(l)}</div><div class="v" style="color:${c}">${v}<small>${u}</small></div></div>`).join('');
   $('#a-note').innerHTML = d.note ? `<div class="banner">${icon('info')}<div>${esc(d.note)}</div></div>` : (!d.subgroups.length ? `<div class="banner warn">${icon('info')}<div>선택한 조건에 <b>${esc(it.name)}</b> 측정 데이터가 없습니다. 완료된 성적서만 분석에 사용됩니다.</div></div>` : '');
@@ -168,7 +170,7 @@ function draw() {
   // 히트맵 (월 × 항목 합격률)
   const months = [...new Set(list.map(r => r.date.slice(0, 7)))].sort().slice(-12);
   const judgeItems = its.filter(i => i.mode === 'okng' || (i.mode === 'nom') || i.lsl != null || i.usl != null);
-  const cells = judgeItems.map(i => months.map(mo => { let ok = 0, tot = 0; list.filter(r => r.date.startsWith(mo)).forEach(r => { const sp = App.Insp.specOf(i, r); (r.vals?.[i.id] || []).slice(0, r.n).forEach(v => { const j = App.Insp.judgeVal(i, v, sp); if (j !== null) { tot++; if (j) ok++; } }); });
+  const cells = judgeItems.map(i => months.map(mo => { let ok = 0, tot = 0; list.filter(r => r.date.startsWith(mo)).forEach(r => { const sp = App.Insp.specOf(i, r); App.Insp.cells(r, i).forEach(v => { const j = App.Insp.judgeVal(i, v, sp); if (j !== null) { tot++; if (j) ok++; } }); });
     return tot ? { v: ok / tot, s: (ok / tot * 100).toFixed(0), t: `합격 ${ok}/${tot} (${(ok / tot * 100).toFixed(1)}%)` } : null; }));
   Charts.mount($('#ch-heat'), Charts.heatmap, { rows: judgeItems.map(i => i.name), cols: months.map(m => m.slice(2).replace('-', '.')), cells, color: v => v >= .999 ? '#2f9d5a' : v >= .97 ? '#7cc48f' : v >= .9 ? '#f6c945' : v >= .8 ? '#f08a4b' : '#e04f5f', textColor: v => v >= .9 && v < .97 ? '#5a4300' : '#fff' });
   // 월별 추이

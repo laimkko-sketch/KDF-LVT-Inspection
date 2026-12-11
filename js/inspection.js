@@ -6,12 +6,17 @@
 const { $, $$, esc, uid, today, nowStr, num, fmt, icon } = App;
 const items = () => App.data.settings.items;
 const isNum = it => it.mode !== 'okng';
+const P = it => (it && it.pts) || 1;
+const ptLabel = (it, p) => (it.ptl && it.ptl[p]) || 'P' + (p + 1);
+const itemById = id => items().find(i => i.id === id);
+const cells = (r, it) => (r.vals?.[it.id] || []).slice(0, r.n * P(it));
 
 /* ---------- 규격 / 판정 ---------- */
 function specOf(it, r) {
   if (it.mode === 'okng') return null;
   if (it.mode === 'nom') {
     const nom = num(r[it.nomKey]); if (nom == null) return { lsl: null, usl: null, target: null };
+    if (!it.tolKey && it.tolP != null) { const tp = +it.tolP || 0, tm = +it.tolM || 0; return { lsl: +(nom - tm).toFixed(6), usl: +(nom + tp).toFixed(6), target: nom, tolP: tp, tolM: tm }; }
     const tol = it.tolKey ? num(r[it.tolKey]) : num(it.tol);
     if (tol == null) return { lsl: null, usl: null, target: nom };
     return { lsl: +(nom - tol).toFixed(6), usl: +(nom + tol).toFixed(6), target: nom, tol };
@@ -22,6 +27,7 @@ function specText(it, sp) {
   if (it.mode === 'okng') return `${it.ok} 기준`;
   if (!sp) return '참고';
   const d = it.dec ?? 3, f = v => (+v).toFixed(d).replace(/\.?0+$/, m => m.includes('.') ? '' : m);
+  if (sp.tolP != null) return `${(+sp.target).toFixed(d)} +${(+sp.tolP).toFixed(2)} / −${(+sp.tolM).toFixed(2)}`;
   if (sp.lsl != null && sp.usl != null) {
     const mid = (sp.lsl + sp.usl) / 2, h = (sp.usl - sp.lsl) / 2;
     if (sp.target != null && Math.abs(sp.target - mid) < 1e-9) return `${f(mid)} ± ${f(h)}`;
@@ -42,10 +48,12 @@ function judgeVal(it, v, sp) {
 }
 function judgeReport(r) {
   const ng = []; let any = false;
-  items().forEach(it => { const sp = specOf(it, r); (r.vals?.[it.id] || []).slice(0, r.n).forEach(v => { const j = judgeVal(it, v, sp); if (j !== null) any = true; if (j === false && !ng.includes(it.id)) ng.push(it.id); }); });
+  items().forEach(it => { const sp = specOf(it, r); cells(r, it).forEach(v => { const j = judgeVal(it, v, sp); if (j !== null) any = true; if (j === false && !ng.includes(it.id)) ng.push(it.id); }); });
   return { result: !any ? null : (ng.length ? 'fail' : 'pass'), ngItems: ng };
 }
-const numVals = (r, id) => (r.vals?.[id] || []).slice(0, r.n).map(num).filter(v => v != null);
+const numVals = (r, id) => { const it = itemById(id); return it ? cells(r, it).map(num).filter(v => v != null) : []; };
+/* 시료별 평균 (다점 측정 항목) */
+const sampleMeans = (r, it) => Array.from({ length: r.n }, (_, s) => { const v = cells(r, it).slice(s * P(it), s * P(it) + P(it)).map(num).filter(x => x != null); return v.length ? SPC.mean(v) : null; });
 const specStr = r => { const p = []; if (r.thk) p.push(r.thk + 'T' + (r.topT ? '/' + r.topT : '')); if (r.widNom) p.push(r.widNom); if (r.lenNom) p.push(r.lenNom); return p.join(' × '); };
 const resultPill = r => r.status !== 'done' ? '<span class="pill gray">작성중</span>' : r.result === 'pass' ? '<span class="pill ok">● 합격</span>' : r.result === 'fail' ? '<span class="pill ng">● 불합격</span>' : '<span class="pill gray">판정없음</span>';
 function nextNo(date) {
@@ -53,9 +61,9 @@ function nextNo(date) {
   const same = App.data.reports.filter(r => r.no && r.no.startsWith('KDF-IR-' + d)).length;
   return `KDF-IR-${d}-${String(same + 1).padStart(2, '0')}`;
 }
-const autoTol = nom => Math.round(nom / 305 * 0.4 * 100) / 100;     // ISO 비례 공차 (기존 시스템 계산식)
+const autoTol = (nom, dim) => Math.round(Math.min(nom * (dim === 'l' ? 0.0015 : 0.001), dim === 'l' ? 0.5 : 0.4) * 100) / 100;   // KDF: 길이 ≤0.15%(최대 0.5mm), 폭 ≤0.10%(최대 0.4mm)
 const reportsSorted = () => [...App.data.reports].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-App.Insp = { specOf, specText, judgeVal, judgeReport, numVals, specStr, resultPill, reportsSorted, items };
+App.Insp = { cells, P, ptLabel, sampleMeans, specOf, specText, judgeVal, judgeReport, numVals, specStr, resultPill, reportsSorted, items };
 
 /* ============================================================
    입력 화면
@@ -104,7 +112,7 @@ function renderForm(view, params) {
       ${f('lenNom', '길이 기준 (mm)', 'step="0.01" inputmode="decimal" placeholder="1219.2"', 'number')}
       ${f('lenTol', '길이 공차 ± (자동)', 'step="0.01" inputmode="decimal"', 'number')}
     </div>
-    <div class="help muted" style="font-size:11.5px;margin-top:8px">두께 규격은 기준 ±0.127mm(ASTM F386). 폭·길이 공차는 기준치수 ÷ 305 × 0.4 로 자동 계산되며 직접 수정할 수 있습니다.</div>
+    <div class="help muted" style="font-size:11.5px;margin-top:8px">KDF 기준: 두께 +0.13/−0.10mm, 마모층(상지) +0.13/−0.0mm. 길이 공차는 기준의 0.15%(최대 0.5mm), 폭은 0.10%(최대 0.4mm)로 자동 계산되며 직접 수정할 수 있습니다.</div>
   </div></div>
 
   <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 키로 다음 칸 이동</span><div class="sp"></div>
@@ -133,7 +141,7 @@ function renderForm(view, params) {
   $$('[data-k]', view).forEach(el => el.addEventListener('input', () => {
     const k = el.dataset.k; R[k] = el.value;
     if ((k === 'widNom' || k === 'lenNom')) { const t = k === 'widNom' ? 'widTol' : 'lenTol'; const nom = num(el.value); const tEl = $(`[data-k="${t}"]`, view);
-      if (nom && (!tEl.value || tEl.dataset.auto)) { tEl.value = autoTol(nom); tEl.dataset.auto = 1; R[t] = tEl.value; } }
+      if (nom && (!tEl.value || tEl.dataset.auto)) { tEl.value = autoTol(nom, k === 'lenNom' ? 'l' : 'w'); tEl.dataset.auto = 1; R[t] = tEl.value; } }
     if (k === 'widTol' || k === 'lenTol') delete el.dataset.auto;
     if (['thk', 'topT', 'widNom', 'widTol', 'lenNom', 'lenTol'].includes(k)) { buildSheet(); }
     updSpec();
@@ -151,30 +159,32 @@ function collect() { $$('#view [data-k]').forEach(el => { R[el.dataset.k] = el.v
 function buildSheet() {
   const tbl = $('#sheet'); if (!tbl) return;
   const n = R.n; let grp = null;
-  let h = `<thead><tr><th class="lab">항목 / 규격</th>${Array.from({ length: n }, (_, i) => `<th>#${i + 1}</th>`).join('')}<th>X̄ · 판정</th></tr></thead><tbody>`;
+  let h = `<thead><tr><th class="lab">항목 / 규격</th>${Array.from({ length: n }, (_, i) => `<th>Sample ${i + 1}</th>`).join('')}<th>X̄ · 판정</th></tr></thead><tbody>`;
   items().forEach(it => {
     if (it.grp !== grp) { grp = it.grp; h += `<tr class="grp"><td class="lab" style="background:#eef2f9">${esc(grp)}</td><td colspan="${n + 1}"></td></tr>`; }
-    const sp = specOf(it, R); const vals = R.vals[it.id] || [];
-    h += `<tr data-it="${it.id}"><td class="lab"><b>${esc(it.name)}</b><small>${esc(specText(it, sp))} ${it.unit ? esc(it.unit) : ''}</small></td>`;
-    for (let i = 0; i < n; i++) {
-      const v = vals[i] ?? '';
-      if (it.mode === 'okng') h += `<td class="in"><select data-i="${i}"><option value=""></option><option ${v === it.ok ? 'selected' : ''}>${esc(it.ok)}</option><option ${v === it.ng ? 'selected' : ''}>${esc(it.ng)}</option></select></td>`;
-      else h += `<td class="in"><input type="number" step="any" inputmode="decimal" data-i="${i}" value="${esc(v)}"></td>`;
+    const sp = specOf(it, R); const vals = R.vals[it.id] || []; const pp = P(it);
+    for (let p = 0; p < pp; p++) {
+      h += `<tr data-it="${it.id}" data-p="${p}"><td class="lab">${p === 0 ? `<b>${esc(it.name)}</b><small>${esc(specText(it, sp))} ${it.unit ? esc(it.unit) : ''}</small>` : ''}${pp > 1 ? `<small style="display:block;color:var(--blue);font-weight:700">${esc(ptLabel(it, p))}</small>` : ''}</td>`;
+      for (let i = 0; i < n; i++) {
+        const idx = i * pp + p, v = vals[idx] ?? '';
+        if (it.mode === 'okng') h += `<td class="in"><select data-i="${idx}"><option value=""></option><option ${v === it.ok ? 'selected' : ''}>${esc(it.ok)}</option><option ${v === it.ng ? 'selected' : ''}>${esc(it.ng)}</option></select></td>`;
+        else h += `<td class="in"><input type="number" step="any" inputmode="decimal" data-i="${idx}" value="${esc(v)}"></td>`;
+      }
+      h += p === 0 ? `<td class="res" data-res rowspan="${pp}"></td></tr>` : '</tr>';
     }
-    h += `<td class="res" data-res></td></tr>`;
   });
   tbl.innerHTML = h + '</tbody>';
-  $$('tr[data-it]', tbl).forEach(tr => { judgeRow(tr); });
-  tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr) return; const id = tr.dataset.it, i = +e.target.dataset.i;
-    (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(tr); live(); };
+  items().forEach(it => judgeRow(it.id));
+  tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr || e.target.dataset.i == null) return; const id = tr.dataset.it, i = +e.target.dataset.i;
+    (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(id); live(); };
   tbl.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); const ins = $$('td.in input, td.in select', tbl); const k = ins.indexOf(e.target); if (k >= 0 && ins[k + 1]) ins[k + 1].focus(); };
   live();
 }
-function judgeRow(tr) {
-  const it = items().find(x => x.id === tr.dataset.it); const sp = specOf(it, R);
-  $$('td.in', tr).forEach(td => { const el = td.firstElementChild; const j = judgeVal(it, el.value, sp); td.classList.toggle('ok', j === true); td.classList.toggle('ng', j === false); });
-  const res = $('[data-res]', tr);
-  if (it.mode === 'okng') { const v = (R.vals[it.id] || []).slice(0, R.n); const ng = v.filter(x => x === it.ng).length, fill = v.filter(Boolean).length;
+function judgeRow(id) {
+  const it = itemById(id); const sp = specOf(it, R); const trs = $$(`#sheet tr[data-it="${id}"]`); if (!trs.length) return;
+  trs.forEach(tr => $$('td.in', tr).forEach(td => { const el = td.firstElementChild; const j = judgeVal(it, el.value, sp); td.classList.toggle('ok', j === true); td.classList.toggle('ng', j === false); }));
+  const res = $('[data-res]', trs[0]);
+  if (it.mode === 'okng') { const v = cells(R, it); const ng = v.filter(x => x === it.ng).length, fill = v.filter(Boolean).length;
     res.innerHTML = !fill ? '<span class="muted">—</span>' : ng ? `<span class="pill ng">NG ${ng}</span>` : '<span class="pill ok">OK</span>'; return; }
   const v = numVals(R, it.id); if (!v.length) { res.innerHTML = '<span class="muted">—</span>'; return; }
   const m = SPC.mean(v); const bad = v.some(x => judgeVal(it, x, sp) === false); const hasSpec = sp && (sp.lsl != null || sp.usl != null);
@@ -219,7 +229,7 @@ async function save(done) {
   const wasDone = App.data.reports.find(x => x.id === R.id)?.status === 'done';
   const removed = R._removed || []; delete R._removed;
   Object.assign(R, j, { updatedAt: nowStr() });
-  R.vals = Object.fromEntries(Object.entries(R.vals).map(([k, v]) => [k, v.slice(0, R.n)]));
+  R.vals = Object.fromEntries(Object.entries(R.vals).map(([k, v]) => [k, v.slice(0, R.n * P(itemById(k)))]));
   if (!R.no) R.no = nextNo(R.date);
   if (!R.createdAt) R.createdAt = nowStr();
   if (done) { if (wasDone) R.rev = (R.rev || 0) + 1; R.status = 'done'; R.completedAt = R.completedAt || nowStr(); }
@@ -274,18 +284,18 @@ function drawList() {
     tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>판정</th>${nums.map(i => `<th class="num">${esc(i.name)}<br><span style="font-weight:500">X̄ ${esc(i.unit || '')}</span></th>`).join('')}</tr></thead><tbody>` +
       list.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.no)}</b></td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${resultPill(r)}</td>${nums.map(i => { const v = numVals(r, i.id); const ng = v.some(x => judgeVal(i, x, specOf(i, r)) === false); return `<td class="num mono" style="${ng ? 'color:var(--ng);font-weight:800' : ''}">${v.length ? fmt(SPC.mean(v), i.dec ?? 3) : '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
   } else {
-    const rows = []; list.forEach(r => its.forEach(i => { const vals = (r.vals?.[i.id] || []).slice(0, r.n); vals.forEach((v, k) => { if (v === '' || v == null) return; rows.push({ r, i, k, v }); }); }));
+    const rows = []; list.forEach(r => its.forEach(i => { cells(r, i).forEach((v, k) => { if (v === '' || v == null) return; rows.push({ r, i, k, v }); }); }));
     tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>호기</th><th>항목</th><th class="num">시료</th><th class="num">측정값</th><th>규격</th><th>판정</th></tr></thead><tbody>` +
-      rows.slice(0, 3000).map(({ r, i, k, v }) => { const sp = specOf(i, r), j = judgeVal(i, v, sp); return `<tr class="click" data-id="${r.id}"><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${esc(r.machine)}</td><td>${esc(i.name)}</td><td class="num">${k + 1}</td><td class="num mono"><b>${esc(v)}</b></td><td class="mono muted">${esc(specText(i, sp))}</td><td>${j === true ? '<span class="pill ok">OK</span>' : j === false ? '<span class="pill ng">NG</span>' : ''}</td></tr>`; }).join('') + '</tbody>' +
+      rows.slice(0, 3000).map(({ r, i, k, v }) => { const sp = specOf(i, r), j = judgeVal(i, v, sp); return `<tr class="click" data-id="${r.id}"><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${esc(r.machine)}</td><td>${esc(i.name)}${P(i) > 1 ? ' <span class="muted">' + esc(ptLabel(i, k % P(i))) + '</span>' : ''}</td><td class="num">${Math.floor(k / P(i)) + 1}</td><td class="num mono"><b>${esc(v)}</b></td><td class="mono muted">${esc(specText(i, sp))}</td><td>${j === true ? '<span class="pill ok">OK</span>' : j === false ? '<span class="pill ng">NG</span>' : ''}</td></tr>`; }).join('') + '</tbody>' +
       (rows.length > 3000 ? `<tr><td colspan="10" class="muted">화면에는 3,000행까지 표시 · 전체는 엑셀(CSV)로 내보내세요</td></tr>` : '');
   }
   tbl.onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) App.go('#/report/' + tr.dataset.id); };
 }
 function exportCSV(list) {
   const its = items();
-  const rows = [['성적서번호', '상태', '검사일', '주야', '거래처', '제품', 'PTN', 'LOT', '호기', '엠보', '두께T', '상지', '폭기준', '폭공차', '길이기준', '길이공차', '항목', '그룹', '단위', '시료', '측정값', 'LSL', 'USL', '판정', '종합판정', '검사자', '검토', '승인', 'Rev']];
-  list.forEach(r => its.forEach(i => { const sp = specOf(i, r); (r.vals?.[i.id] || []).slice(0, r.n).forEach((v, k) => { if (v === '' || v == null) return; const j = judgeVal(i, v, sp);
-    rows.push([r.no, r.status === 'done' ? '완료' : '작성중', r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, r.emboss, r.thk, r.topT, r.widNom, r.widTol, r.lenNom, r.lenTol, i.name, i.grp, i.unit || '', k + 1, v, sp?.lsl ?? '', sp?.usl ?? '', j === true ? 'OK' : j === false ? 'NG' : '', r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '', r.inspector, r.reviewer, r.approver, r.rev || 0]); }); }));
+  const rows = [['성적서번호', '상태', '검사일', '주야', '거래처', '제품', 'PTN', 'LOT', '호기', '엠보', '두께T', '상지', '폭기준', '폭공차', '길이기준', '길이공차', '항목', '그룹', '단위', '시료', '측정점', '측정값', 'LSL', 'USL', '판정', '종합판정', '검사자', '검토', '승인', 'Rev']];
+  list.forEach(r => its.forEach(i => { const sp = specOf(i, r); cells(r, i).forEach((v, k) => { if (v === '' || v == null) return; const j = judgeVal(i, v, sp);
+    rows.push([r.no, r.status === 'done' ? '완료' : '작성중', r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, r.emboss, r.thk, r.topT, r.widNom, r.widTol, r.lenNom, r.lenTol, i.name, i.grp, i.unit || '', Math.floor(k / P(i)) + 1, P(i) > 1 ? ptLabel(i, k % P(i)) : '', v, sp?.lsl ?? '', sp?.usl ?? '', j === true ? 'OK' : j === false ? 'NG' : '', r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '', r.inspector, r.reviewer, r.approver, r.rev || 0]); }); }));
   App.csv(`KDF_검사데이터_${today()}.csv`, rows); App.toast(`${rows.length - 1}행 내보내기 완료`, 'ok');
 }
 function printList(list) {
@@ -304,13 +314,18 @@ async function renderDetail(view, [id]) {
   const its = items(); const ms = App.data.masters.find(m => m.id === r.msId);
   const v = r.status !== 'done' ? ['na', '작성중 (미완료)'] : r.result === 'pass' ? ['ok', '● 종합 합격'] : r.result === 'fail' ? ['ng', '● 종합 불합격'] : ['na', '판정 없음'];
   let rows = '', grp = null;
-  its.forEach(it => { const vals = (r.vals?.[it.id] || []).slice(0, r.n); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r);
-    if (it.grp !== grp) { grp = it.grp; rows += `<tr><td colspan="${r.n + 4}" style="background:#eef2f9;font-weight:800;font-size:11.5px;color:var(--navy3)">${esc(grp)}</td></tr>`; }
+  its.forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const pp = P(it);
+    if (it.grp !== grp) { grp = it.grp; rows += `<tr><td colspan="${r.n + 5}" style="background:#eef2f9;font-weight:800;font-size:11.5px;color:var(--navy3)">${esc(grp)}</td></tr>`; }
     const nv = numVals(r, it.id); const m = nv.length ? SPC.mean(nv) : null; const bad = vals.some(x => judgeVal(it, x, sp) === false);
-    rows += `<tr><td><b>${esc(it.name)}</b><br><span class="muted" style="font-size:11px">${esc(it.method || '')}</span></td><td class="mono" style="font-size:12px">${esc(specText(it, sp))} ${esc(it.unit || '')}</td>
-      ${Array.from({ length: r.n }, (_, i) => { const x = vals[i]; const j = judgeVal(it, x, sp); return `<td class="num mono" style="${j === false ? 'color:var(--ng);font-weight:800;background:#fdf1f2' : ''}">${x === '' || x == null ? '<span class="muted">—</span>' : esc(x)}</td>`; }).join('')}
-      <td class="num mono"><b>${m != null ? fmt(m, it.dec ?? 3) : ''}</b>${nv.length > 1 ? `<br><span class="muted" style="font-size:11px">R ${fmt(Math.max(...nv) - Math.min(...nv), it.dec ?? 3)}</span>` : ''}</td>
-      <td>${bad ? '<span class="pill ng">NG</span>' : (sp && (sp.lsl != null || sp.usl != null)) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td></tr>`; });
+    const span = pp > 1 ? pp + 1 : 1; const dec = it.dec ?? 3;
+    const cell = x => { const j = judgeVal(it, x, sp); return `<td class="num mono" style="${j === false ? 'color:var(--ng);font-weight:800;background:#fdf1f2' : ''}">${x === '' || x == null ? '<span class="muted">—</span>' : esc(x)}</td>`; };
+    for (let p = 0; p < pp; p++) {
+      rows += `<tr>${p === 0 ? `<td rowspan="${span}"><b>${esc(it.name)}</b><br><span class="muted" style="font-size:11px">${esc(it.method || '')}</span></td><td rowspan="${span}" class="mono" style="font-size:12px">${esc(specText(it, sp))} ${esc(it.unit || '')}</td>` : ''}
+        <td class="muted" style="font-size:11.5px">${pp > 1 ? esc(ptLabel(it, p)) : ''}</td>${Array.from({ length: r.n }, (_, s) => cell(vals[s * pp + p])).join('')}
+        ${p === 0 ? `<td rowspan="${span}" class="num mono"><b>${m != null ? fmt(m, dec) : ''}</b>${nv.length > 1 ? `<br><span class="muted" style="font-size:11px">R ${fmt(Math.max(...nv) - Math.min(...nv), dec)}</span>` : ''}</td>
+        <td rowspan="${span}">${bad ? '<span class="pill ng">NG</span>' : (sp && (sp.lsl != null || sp.usl != null)) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td>` : ''}</tr>`;
+    }
+    if (pp > 1) rows += `<tr style="background:#f6f8ff"><td style="font-size:11.5px;font-weight:800;color:var(--blue2)">Average</td>${sampleMeans(r, it).map(x => `<td class="num mono" style="font-weight:800;color:var(--blue2)">${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
   view.innerHTML = `
   <div class="card"><div class="card-b" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
     <span class="verdict ${v[0]}">${v[1]}</span>
@@ -322,7 +337,7 @@ async function renderDetail(view, [id]) {
     ${[['검사일', r.date + ' · ' + r.shift], ['거래처', r.client], ['제품명', r.product], ['PTN', r.ptn], ['PO / LOT', r.lot], ['호기', r.machine], ['엠보', r.emboss], ['규격', specStr(r)], ['시료 수', r.n], ['마스터 샘플', ms ? `<a href="#/masters/${ms.id}">${esc(ms.code)}</a>` : '—'], ['검사자', `<b>${esc(r.inspector) || '<span style="color:var(--ng)">미입력</span>'}</b>`], ['검토 / 승인', `${esc(r.reviewer) || '—'} / ${esc(r.approver) || '—'}`]]
       .map(([k, val]) => `<div><small>${k}</small><b>${typeof val === 'string' && val.startsWith('<') ? val : esc(val ?? '') || '—'}</b></div>`).join('')}
   </div></div></div>
-  <div class="card"><div class="card-h"><h3>측정 결과</h3></div><div class="tw"><table class="t"><thead><tr><th>항목</th><th>규격</th>${Array.from({ length: r.n }, (_, i) => `<th class="num">#${i + 1}</th>`).join('')}<th class="num">X̄ / R</th><th>판정</th></tr></thead><tbody>${rows || `<tr><td colspan="9"><div class="empty">측정값이 없습니다</div></td></tr>`}</tbody></table></div></div>
+  <div class="card"><div class="card-h"><h3>측정 결과</h3></div><div class="tw"><table class="t"><thead><tr><th>항목</th><th>규격</th><th>측정점</th>${Array.from({ length: r.n }, (_, i) => `<th class="num">Sample ${i + 1}</th>`).join('')}<th class="num">X̄ / R</th><th>판정</th></tr></thead><tbody>${rows || `<tr><td colspan="9"><div class="empty">측정값이 없습니다</div></td></tr>`}</tbody></table></div></div>
   ${r.photos?.length ? `<div class="card"><div class="card-h"><h3>제품 사진</h3><span class="hint">${r.photos.length}장 · 누르면 확대</span></div><div class="card-b"><div class="photos" id="d-photos"></div></div></div>` : ''}
   ${r.remark ? `<div class="card"><div class="card-h"><h3>특이사항 / 조치내용</h3></div><div class="card-b" style="white-space:pre-wrap;line-height:1.6">${esc(r.remark)}</div></div>` : ''}
   <div class="btns" style="justify-content:space-between"><button class="btn danger" id="b-del">${icon('trash')} 삭제</button><a class="btn" href="#/analysis">${icon('chart')} 이 데이터로 분석하기</a></div>`;
@@ -344,22 +359,23 @@ async function printReports(list) {
       <tr><th>제품명</th><td>${esc(r.product)}</td><th>PTN No.</th><td>${esc(r.ptn)}</td><th>PO/LOT</th><td>${esc(r.lot)}</td></tr>
       <tr><th>규격</th><td>${esc(specStr(r))}</td><th>호기</th><td>${esc(r.machine)}</td><th>마스터샘플</th><td>${ms ? esc(ms.code) : '-'}</td></tr></table>`;
     const N = r.n; let numRows = '', visRows = '';
-    its.forEach(it => { const vals = (r.vals?.[it.id] || []).slice(0, N); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false);
-      if (it.mode === 'okng') { visRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
-      const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null);
-      numRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>${Array.from({ length: N }, (_, i) => `<td class="${judgeVal(it, vals[i], sp) === false ? 'ng' : ''}">${esc(vals[i] ?? '')}</td>`).join('')}<td><b>${nv.length ? fmt(SPC.mean(nv), it.dec ?? 3) : ''}</b></td><td class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td></tr>`; });
-    const head = `<tr><th style="width:17%">검사 항목</th><th style="width:12%">시험방법</th><th style="width:13%">규격</th>${Array.from({ length: N }, (_, i) => `<th>#${i + 1}</th>`).join('')}<th>X̄</th><th>판정</th></tr>`;
+    its.forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false); const pp = P(it);
+      if (it.mode === 'okng') { visRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td><td></td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
+      const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null); const span = pp > 1 ? pp + 1 : 1; const dec = it.dec ?? 3;
+      for (let p = 0; p < pp; p++) numRows += `<tr>${p === 0 ? `<td rowspan="${span}" style="text-align:left">${esc(it.name)}</td><td rowspan="${span}">${esc(it.method || '')}</td><td rowspan="${span}">${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>` : ''}<td style="font-size:9px">${pp > 1 ? esc(ptLabel(it, p)) : ''}</td>${Array.from({ length: N }, (_, s) => { const x = vals[s * pp + p]; return `<td class="${judgeVal(it, x, sp) === false ? 'ng' : ''}">${esc(x ?? '')}</td>`; }).join('')}${p === 0 ? `<td rowspan="${span}"><b>${nv.length ? fmt(SPC.mean(nv), dec) : ''}</b></td><td rowspan="${span}" class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td>` : ''}</tr>`;
+      if (pp > 1) numRows += `<tr><td style="font-size:9px;font-weight:700;color:#2f4ea8">Average</td>${sampleMeans(r, it).map(x => `<td style="font-weight:700;color:#2f4ea8">${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
+    const head = `<tr><th style="width:16%">검사 항목</th><th style="width:12%">시험방법</th><th style="width:12%">규격</th><th style="width:7%">측정점</th>${Array.from({ length: N }, (_, i) => `<th>Sample ${i + 1}</th>`).join('')}<th>X̄</th><th>판정</th></tr>`;
     let photos = '';
     if (r.photos?.length) { const fig = []; for (const ph of r.photos.slice(0, 6)) { const p = await App.DB.getPhoto(ph.id); if (p) fig.push(`<figure><img src="${p.full}"><figcaption>${esc(ph.cap || '')}</figcaption></figure>`); } photos = `<div class="sec">제품 사진</div><div class="doc-photos">${fig.join('')}</div>`; }
     const verdict = r.status !== 'done' ? '작성중 (미완료 문서)' : r.result === 'pass' ? '합 격 (PASS)' : r.result === 'fail' ? '불 합 격 (FAIL)' : '-';
     const body = `${info}
-      <div class="sec">치수 · 물성 측정 결과</div><table>${head}${numRows || `<tr><td colspan="${N + 5}">-</td></tr>`}</table>
+      <div class="sec">치수 · 물성 측정 결과</div><table>${head}${numRows || `<tr><td colspan="${N + 6}">-</td></tr>`}</table>
       ${visRows ? `<div class="sec">외관 검사</div><table>${head.replace('<th>X̄</th>', '')}${visRows}</table>` : ''}
       <table style="margin-top:10px"><tr><th style="width:17%">종합 판정</th><td class="verdict-big ${r.result === 'fail' ? 'ng' : ''}">${verdict}</td><th style="width:12%">NG 항목</th><td style="text-align:left">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') || '없음'}</td></tr>
       <tr><th>특이사항</th><td colspan="3" style="text-align:left;white-space:pre-wrap;height:34px">${esc(r.remark || '')}</td></tr></table>
       ${photos}
       <div class="doc-sign"><table><tr><th rowspan="2" style="width:28px">결<br>재</th><th>작성(검사자)</th><th>검토</th><th>승인</th></tr><tr><td><b>${esc(r.inspector)}</b></td><td>${esc(r.reviewer)}</td><td>${esc(r.approver)}</td></tr></table></div>`;
-    docs += App.docHTML({ title: '검 사 성 적 서', sub: 'INSPECTION REPORT · LVT', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)}<br>검사자 ${esc(r.inspector || '-')}`, body });
+    docs += App.docHTML({ title: '검 사 성 적 서', sub: 'PRODUCT INSPECTION REPORT (KDF)', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)}<br>검사자 ${esc(r.inspector || '-')}<br><span style="color:#888">양식 KDF-F-301-F01 (Rev.1)</span>`, body });
   }
   App.print(docs);
 }

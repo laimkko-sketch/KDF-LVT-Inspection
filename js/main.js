@@ -73,7 +73,7 @@ App.routes.dashboard = { nav: 'dashboard', render(view) {
   Charts.mount($('#d-donut'), Charts.donut, { parts: [{ label: '합격', value: pass, color: '#4fb36b' }, { label: '불합격', value: fail, color: '#e04f5f' }], center: pass + fail ? Math.round(pass / (pass + fail) * 100) + '%' : '—', centerLabel: '합격률' });
   const its = App.Insp.items(); const nums = its.filter(i => i.mode !== 'okng' && (i.mode === 'nom' || i.lsl != null || i.usl != null));
   const cp = nums.map(i => { const sub = []; let lsl = App.num(i.lsl), usl = App.num(i.usl);
-    done.forEach(r => { const v = App.Insp.numVals(r, i.id); if (!v.length) return; if (i.mode === 'nom') { const sp = App.Insp.specOf(i, r); if (sp.target == null || sp.tol == null) return; sub.push(v.map(x => x - sp.target)); lsl = -sp.tol; usl = sp.tol; } else sub.push(v); });
+    done.forEach(r => { const v = App.Insp.numVals(r, i.id); if (!v.length) return; if (i.mode === 'nom') { const sp = App.Insp.specOf(i, r); if (sp.target == null || sp.lsl == null) return; sub.push(v.map(x => x - sp.target)); lsl = sp.lsl - sp.target; usl = sp.usl - sp.target; } else sub.push(v); });
     return SPC.analyze(sub, lsl, usl).cpk; });
   Charts.mount($('#d-cpk'), Charts.hbars, { labels: nums.map(i => i.name), values: cp, fmt: v => v.toFixed(2), colors: v => v >= 1.33 ? '#2f9d5a' : v >= 1 ? '#e0a21b' : '#e04f5f', refs: [{ x: 1, label: '1.00', color: '#e0a21b' }, { x: 1.33, label: '1.33', color: '#2f9d5a' }] });
   Charts.mount($('#d-par'), Charts.pareto, { labels: its.map(i => i.name), values: its.map(i => done.filter(r => (r.ngItems || []).includes(i.id)).length), height: 230 });
@@ -108,17 +108,17 @@ App.routes.settings = { nav: 'settings', async render(view) {
   </div><div class="btns" style="margin-top:12px"><button class="btn pri" id="ms-save">저장</button></div></div></div>`;
   // 항목 표
   let W = JSON.parse(JSON.stringify(its));
-  const drawIt = () => { $('#it-t').innerHTML = `<thead><tr><th>그룹</th><th>항목명</th><th>시험방법</th><th>유형</th><th>단위</th><th class="num">LSL</th><th class="num">USL</th><th class="num">공차 ±</th><th class="num">소수점</th><th>OK / NG 값</th><th></th></tr></thead><tbody>${W.map((it, i) => `<tr data-i="${i}">
+  const drawIt = () => { $('#it-t').innerHTML = `<thead><tr><th>그룹</th><th>항목명</th><th>시험방법</th><th>유형</th><th>단위</th><th class="num">LSL</th><th class="num">USL</th><th class="num">공차 (+/−)</th><th class="num">소수점</th><th>OK / NG 값</th><th></th></tr></thead><tbody>${W.map((it, i) => `<tr data-i="${i}">
     <td><input class="inp" data-f="grp" value="${esc(it.grp)}" style="width:90px"></td><td><input class="inp" data-f="name" value="${esc(it.name)}" style="width:150px"></td><td><input class="inp" data-f="method" value="${esc(it.method || '')}" style="width:120px"></td>
     <td>${it.mode === 'nom' ? '<span class="pill blue">기준치수</span>' : it.mode === 'okng' ? '<span class="pill violet">외관 OK/NG</span>' : '<span class="pill gray">고정 규격</span>'}</td>
     <td>${it.mode === 'okng' ? '' : `<input class="inp" data-f="unit" value="${esc(it.unit || '')}" style="width:60px">`}</td>
     <td>${it.mode === 'fixed' ? `<input class="inp" data-f="lsl" type="number" step="any" value="${it.lsl ?? ''}" style="width:80px">` : ''}</td><td>${it.mode === 'fixed' ? `<input class="inp" data-f="usl" type="number" step="any" value="${it.usl ?? ''}" style="width:80px">` : ''}</td>
-    <td>${it.mode === 'nom' && !it.tolKey ? `<input class="inp" data-f="tol" type="number" step="any" value="${it.tol ?? ''}" style="width:80px">` : it.tolKey ? '<span class="muted" style="font-size:11px">성적서 입력값</span>' : ''}</td>
+    <td>${it.mode === 'nom' && !it.tolKey ? `+<input class="inp" data-f="tolP" type="number" step="any" value="${it.tolP ?? it.tol ?? ''}" style="width:64px"> −<input class="inp" data-f="tolM" type="number" step="any" value="${it.tolM ?? it.tol ?? ''}" style="width:64px">` : it.tolKey ? '<span class="muted" style="font-size:11px">성적서 입력값</span>' : ''}</td>
     <td>${it.mode === 'okng' ? '' : `<input class="inp" data-f="dec" type="number" value="${it.dec ?? 3}" style="width:56px">`}</td>
     <td>${it.mode === 'okng' ? `<input class="inp" data-f="ok" value="${esc(it.ok)}" style="width:64px"> / <input class="inp" data-f="ng" value="${esc(it.ng)}" style="width:64px">` : ''}</td>
     <td><button class="btn sm ghost" data-up>↑</button>${it.custom ? '<button class="btn sm ghost" data-rm>✕</button>' : ''}</td></tr>`).join('')}</tbody>`; };
   drawIt();
-  $('#it-t').oninput = e => { const tr = e.target.closest('tr[data-i]'); const f = e.target.dataset.f; if (!tr || !f) return; const it = W[+tr.dataset.i]; it[f] = ['lsl', 'usl', 'tol', 'dec'].includes(f) ? (e.target.value === '' ? null : +e.target.value) : e.target.value; };
+  $('#it-t').oninput = e => { const tr = e.target.closest('tr[data-i]'); const f = e.target.dataset.f; if (!tr || !f) return; const it = W[+tr.dataset.i]; it[f] = ['lsl', 'usl', 'tol', 'tolP', 'tolM', 'dec'].includes(f) ? (e.target.value === '' ? null : +e.target.value) : e.target.value; };
   $('#it-t').onclick = e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const i = +tr.dataset.i; if (e.target.hasAttribute('data-up') && i > 0) { [W[i - 1], W[i]] = [W[i], W[i - 1]]; drawIt(); } if (e.target.hasAttribute('data-rm')) { W.splice(i, 1); drawIt(); } };
   $('#it-add').onclick = () => { const m = App.modal({ title: '검사 항목 추가', body: `<div class="fgrid"><div class="field"><label>항목명</label><input id="na"></div><div class="field"><label>그룹</label><input id="ng" value="기타"></div><div class="field"><label>유형</label><select id="nt"><option value="fixed">수치 (고정 규격)</option><option value="okng">외관 OK/NG</option></select></div></div>`, foot: '<button class="btn" data-close>취소</button><button class="btn pri" data-ok>추가</button>' });
     m.el.querySelector('[data-ok]').onclick = () => { const name = $('#na').value.trim(); if (!name) return; const t = $('#nt').value; W.push(t === 'okng' ? { id: 'c' + uid(), grp: $('#ng').value, name, mode: 'okng', ok: '양호', ng: '불량', custom: true } : { id: 'c' + uid(), grp: $('#ng').value, name, mode: 'fixed', unit: '', lsl: null, usl: null, dec: 2, custom: true }); m.close(); drawIt(); }; };
@@ -143,31 +143,57 @@ App.routes.settings = { nav: 'settings', async render(view) {
 async function makeDemo() {
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const nrm = (m, s) => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-  const specs = [{ thk: 2.5, topT: 0.3, widNom: 177.8, lenNom: 1219.2, product: 'Bevel LVT 2.5T', ptn: 'AW-2301' }, { thk: 3.0, topT: 0.5, widNom: 228.6, lenNom: 1524, product: 'Bevel LVT 3.0T', ptn: 'AW-3105' }, { thk: 4.5, topT: 0.5, widNom: 228.6, lenNom: 1524, product: 'Rigid 4.5T', ptn: 'KR-4501' }];
+  const specs = [{ thk: 2.0, topT: 0.15, widNom: 177.8, lenNom: 1219.2, product: 'Mocha Ember', ptn: 'C2358112D' }, { thk: 2.5, topT: 0.3, widNom: 177.8, lenNom: 1219.2, product: 'Natural Oak', ptn: 'C2402215A' }, { thk: 3.0, topT: 0.5, widNom: 228.6, lenNom: 1524, product: 'Grey Ash', ptn: 'C2511307B' }];
   const clients = ['SHAW', 'NFD', 'MOHAWK'], machines = ['IN-LINE 1호기', 'IN-LINE 2호기'], names = ['김검사', '이품질', '박현장'];
-  const ms = { id: uid(), demo: true, code: 'MS-DEMO-001', product: 'Bevel LVT 2.5T', ptn: 'AW-2301', client: 'SHAW', color: 'Natural Oak', estDate: App.addMonths(today(), -22), cycle: 24, location: '품질실 A-1', manager: '김검사', photos: [], lends: [], checks: [0, 1, 2, 3, 4, 5].map(i => ({ id: uid(), date: App.addMonths(today(), -6 + i), by: '김검사', dE: (0.3 + rnd() * 0.5).toFixed(2), look: '양호', judge: '적합' })) };
+  const ms = { id: uid(), demo: true, code: 'MS-DEMO-001', product: 'Mocha Ember', ptn: 'C2358112D', client: 'Metroflor', color: 'Mocha Ember', estDate: App.addMonths(today(), -22), cycle: 24, location: '품질실 A-1', manager: '김검사', photos: [], lends: [], checks: [0, 1, 2, 3, 4, 5].map(i => ({ id: uid(), date: App.addMonths(today(), -6 + i), by: '김검사', dE: (0.3 + rnd() * 0.5).toFixed(2), look: '양호', judge: '적합' })) };
   await App.DB.put('masters', ms);
   await App.DB.put('masters', { id: uid(), demo: true, code: 'MS-DEMO-002', product: 'Bevel LVT 3.0T', ptn: 'AW-3105', client: 'NFD', color: 'Grey Ash', estDate: App.addMonths(today(), -5), cycle: 24, location: '품질실 A-2', manager: '이품질', photos: [], lends: [], checks: [] });
   const start = new Date(); start.setMonth(start.getMonth() - 7);
   for (let k = 0; k < 64; k++) {
     const d = new Date(start); d.setDate(d.getDate() + Math.floor(k * 3.4)); if (d > new Date()) break;
     const sp = specs[k % 3], drift = k > 40 ? 0.03 : 0;
-    const r = { id: uid(), demo: true, status: 'done', date: ymd(d), shift: k % 2 ? '야간' : '주간', client: clients[k % 3], machine: machines[k % 2], emboss: '세미와일드', lot: 'PO-' + (24100 + k), ...sp, widTol: Math.round(sp.widNom / 305 * 0.4 * 100) / 100, lenTol: Math.round(sp.lenNom / 305 * 0.4 * 100) / 100,
-      msId: sp.ptn === 'AW-2301' ? ms.id : '', n: 5, vals: {}, photos: [], inspector: names[k % 3], reviewer: '이품질', approver: '박팀장', remark: '', rev: 0, createdAt: ymd(d) + ' 10:00', updatedAt: ymd(d) + ' 10:00', completedAt: ymd(d) + ' 10:00' };
-    const mk = (m, s, dec) => Array.from({ length: 5 }, () => nrm(m, s).toFixed(dec));
-    r.vals.thk = mk(sp.thk + drift + (k % 2 ? 0.01 : 0), 0.03, 3); r.vals.len = mk(sp.lenNom + 0.1, 0.25, 2); r.vals.wid = mk(sp.widNom - 0.02, 0.05, 2);
-    r.vals.sq = mk(0.1, 0.04, 3).map(v => Math.abs(v).toFixed(3)); r.vals.lf1 = mk(0.1, 0.18, 2); r.vals.lf2 = mk(0.2, 0.25, 2); r.vals.dsl = mk(0.06, 0.03, 3); r.vals.dsw = mk(0.04, 0.03, 3); r.vals.hc = mk(0.3, 0.3, 2);
-    r.vals.gap = mk(0.08, 0.035, 3).map(v => Math.abs(v).toFixed(3)); r.vals.ri = mk(4.5, 1.1, 2); r.vals.gl = mk(4.2, 0.4, 1); r.vals.wt = mk(sp.thk * 230, 3, 1);
-    ['uv', 'vcol', 'vfgn', 'vair', 'vprt', 'vshn'].forEach(id => { const it = App.data.settings.items.find(i => i.id === id); if (it) r.vals[id] = Array.from({ length: 5 }, () => rnd() < 0.003 ? it.ng : it.ok); });
+    const r = { id: uid(), demo: true, status: 'done', date: ymd(d), shift: k % 2 ? '야간' : '주간', client: clients[k % 3], machine: machines[k % 2], emboss: '세미와일드', lot: 'PO-' + (24100 + k), ...sp, widTol: Math.round(Math.min(sp.widNom * 0.001, 0.4) * 100) / 100, lenTol: Math.round(Math.min(sp.lenNom * 0.0015, 0.5) * 100) / 100,
+      msId: sp.ptn === 'C2358112D' ? ms.id : '', n: 5, vals: {}, photos: [], inspector: names[k % 3], reviewer: '이품질', approver: '박팀장', remark: '', rev: 0, createdAt: ymd(d) + ' 10:00', updatedAt: ymd(d) + ' 10:00', completedAt: ymd(d) + ' 10:00' };
+    const mk = (m, s, dec, k = 1) => Array.from({ length: 3 * k }, () => nrm(m, s).toFixed(dec)); r.n = 3;
+    r.vals.vis = ['Accepted', 'Accepted', rnd() < 0.03 ? 'Rejected' : 'Accepted'];
+    r.vals.thk = mk(sp.thk + 0.05 + drift + (k % 2 ? 0.01 : 0), 0.025, 2, 3); r.vals.len = mk(sp.lenNom + 0.3, 0.09, 2, 3); r.vals.wid = mk(sp.widNom - 0.08, 0.04, 2, 3);
+    r.vals.sq = mk(0.05, 0.025, 2, 4).map(v => Math.abs(v).toFixed(2)); r.vals.wl = mk(sp.topT + 0.006, 0.0025, 3);
+    r.vals.sg = [(1.66 + rnd() * 0.03).toFixed(3), '', '']; r.vals.gl = mk(3.2, 0.15, 1);
+    r.vals.dcl = mk(-0.12, 0.012, 3); r.vals.dcw = mk(-0.066, 0.01, 3); r.vals.cu1 = mk(0.12, 0.05, 2); r.vals.cu2 = mk(0.26, 0.12, 2);
+    r.vals.ri1 = [(11.5 + rnd() * 1.5).toFixed(2), '', '']; r.vals.ri24 = [(6.6 + rnd() * 1.1).toFixed(2), '', ''];
     const yy = r.date.replace(/-/g, '').slice(2); r.no = `KDF-IR-${yy}-D${String(k).padStart(2, '0')}`;
     Object.assign(r, App.Insp.judgeReport(r)); await App.DB.put('reports', r);
   }
 }
 
+/* ---------- KDF 실제 성적서 예시 (KDF-F-301-F01, Mocha Ember C2358112D) — 기기마다 한 번 자동 등록 ---------- */
+async function addKdfSample(force) {
+  const st = App.data.settings; if (st.kdfSampleAdded && !force) return;
+  const id = 'kdf-sample-c2358112d'; if (App.data.reports.find(r => r.id === id)) { st.kdfSampleAdded = true; await App.DB.saveSettings(); return; }
+  const photos = [];
+  for (const [file, cap] of [['assets/sample/wear-layer.jpg', 'Wear Layer 단면 (0.152 / 0.152 / 0.155 mm)'], ['assets/sample/report-scan.jpg', '원본 성적서 (KDF-F-301-F01)']]) {
+    try { const blob = await (await fetch(file)).blob(); const p = await App.compressImage(blob); p.name = file.split('/').pop(); await App.DB.putPhoto(p); photos.push({ id: p.id, cap }); } catch (e) { console.warn('sample photo', e); }
+  }
+  const r = { id, sample: true, no: 'KDF-IR-261203-01', status: 'done', date: '2026-12-03', shift: '주간', client: 'Metroflor', product: 'Mocha Ember', ptn: 'C2358112D', lot: '0.15/2T 7"x48" Roll Type',
+    machine: '1라인 (보령공장)', emboss: 'Semi wild2', msId: '', thk: '2.0', topT: '0.15', widNom: '177.8', widTol: '0.5', lenNom: '1219.2', lenTol: '0.5', n: 3,
+    vals: { vis: ['Accepted', 'Accepted', 'Accepted'],
+      thk: ['2.05', '2.03', '2.00', '2.08', '2.10', '2.08', '2.08', '2.10', '2.07'],
+      len: ['1219.59', '1219.55', '1219.58', '1219.53', '1219.53', '1219.55', '1219.58', '1219.54', '1219.46'],
+      wid: ['177.79', '177.77', '177.76', '177.71', '177.67', '177.69', '177.70', '177.75', '177.71'],
+      sq: Array(12).fill('0.04'), wl: ['0.152', '0.152', '0.155'], sg: ['1.672', '', ''], gl: ['3.1', '3.3', '3.2'],
+      dcl: ['-0.125', '-0.123', '-0.120'], dcw: ['-0.071', '-0.064', '-0.066'], cu1: ['0.12', '0.09', '0.15'], cu2: ['0.23', '0.28', '0.25'], ri1: ['12.15', '', ''], ri24: ['7.01', '', ''] },
+    photos, inspector: 'D Y. Chae', reviewer: '', approver: '', rev: 0,
+    remark: 'Metroflor 0.15/2T 7" x 48" (Roll Type) Mocha Ember C2358112D\n1st line at Boryeong factory\n※ 원본 양식 KDF-F-301-F01 / 2015 (Rev.1) 을 옮겨 입력한 예시 성적서입니다. 원본상 폭 규격은 177.30~178.30mm(±0.5)로 기재되어 그대로 적용했습니다.',
+    createdAt: '2026-12-03 09:00', updatedAt: nowStr(), completedAt: '2026-12-03 09:00' };
+  Object.assign(r, App.Insp.judgeReport(r)); await App.DB.put('reports', r);
+  st.kdfSampleAdded = true; await App.DB.saveSettings();
+}
+App.addKdfSample = addKdfSample;
+
 /* ---------- 잠금 화면 & 시작 ---------- */
 App.showLock = () => { $('#lock').classList.remove('hidden'); $('#app').classList.add('hidden'); setTimeout(() => $('#lock-pw').focus(), 50); };
 async function start() {
-  await App.DB.init(); buildNav();
+  await App.DB.init(); buildNav(); await addKdfSample().catch(e => console.warn(e));
   $('#lock-form').onsubmit = async e => { e.preventDefault(); const pw = $('#lock-pw').value;
     if (await App.auth.check(pw)) { App.auth.unlock(); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
     else { $('#lock-err').textContent = '비밀번호가 올바르지 않습니다'; const f = $('#lock-field'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } };

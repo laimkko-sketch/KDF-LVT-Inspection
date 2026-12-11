@@ -74,27 +74,23 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
 /* ---------- 검사 항목 기본값 (설정에서 변경 가능) ----------
    mode: fixed = LSL/USL 고정, nom = 성적서의 기준치수(nomKey) ± tol, okng = 외관 판정
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
-const DEFAULT_ITEMS = [
-  { id: 'thk', grp: '치수', name: '두께', method: 'ASTM F386', unit: 'mm', mode: 'nom', nomKey: 'thk', tol: 0.127, dec: 3 },
-  { id: 'len', grp: '치수', name: '길이', method: 'ISO 24342', unit: 'mm', mode: 'nom', nomKey: 'lenNom', tolKey: 'lenTol', dec: 2 },
-  { id: 'wid', grp: '치수', name: '폭', method: 'ISO 24342', unit: 'mm', mode: 'nom', nomKey: 'widNom', tolKey: 'widTol', dec: 2 },
-  { id: 'sq', grp: '치수', name: '직각도', method: 'ISO 24342', unit: 'mm', mode: 'fixed', lsl: null, usl: 0.25, dec: 3 },
-  { id: 'lf1', grp: '평탄성', name: 'Lay-Flat 상온 1hr', method: 'Internal', unit: 'mm', mode: 'fixed', lsl: -0.75, usl: 0.75, dec: 2 },
-  { id: 'lf2', grp: '평탄성', name: 'Lay-Flat 저온 0℃ 2hr', method: 'Internal', unit: 'mm', mode: 'fixed', lsl: -1.0, usl: 1.0, dec: 2 },
-  { id: 'dsl', grp: '치수안정성', name: '가열길이변화 L', method: 'ISO 23999 80℃×6h', unit: '%', mode: 'fixed', lsl: -0.167, usl: 0.167, dec: 3 },
-  { id: 'dsw', grp: '치수안정성', name: '가열길이변화 W', method: 'ISO 23999 80℃×6h', unit: '%', mode: 'fixed', lsl: -0.167, usl: 0.167, dec: 3 },
-  { id: 'hc', grp: '치수안정성', name: 'Heat Curl', method: 'ISO 23999 80℃×6h', unit: 'mm', mode: 'fixed', lsl: -1.3, usl: 1.3, dec: 2 },
-  { id: 'gap', grp: '시공성', name: 'Gap (단차/틈)', method: 'ISO 24337', unit: 'mm', mode: 'fixed', lsl: null, usl: 0.2, dec: 3 },
-  { id: 'ri', grp: '물성', name: '잔류압입률', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: 8, dec: 2 },
-  { id: 'gl', grp: '외관', name: '광택도', method: 'Internal 60°', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
-  { id: 'wt', grp: '물성', name: '중량', method: 'Internal', unit: 'g', mode: 'fixed', lsl: null, usl: null, dec: 1 },
-  { id: 'uv', grp: '외관', name: 'UV 부착성', method: 'ASTM D3359', mode: 'okng', ok: '양호', ng: '불량' },
-  { id: 'vcol', grp: '외관', name: '색상 (마스터 대비)', method: '육안/ΔE', mode: 'okng', ok: '일치', ng: '상이' },
-  { id: 'vfgn', grp: '외관', name: '잡물/이물', method: '육안', mode: 'okng', ok: '없음', ng: '발생' },
-  { id: 'vair', grp: '외관', name: '기포/에어포켓', method: '육안', mode: 'okng', ok: '없음', ng: '발생' },
-  { id: 'vprt', grp: '외관', name: '인쇄지 불량', method: '육안', mode: 'okng', ok: '없음', ng: '발생' },
-  { id: 'vshn', grp: '외관', name: 'Sheen Variation', method: '육안', mode: 'okng', ok: '없음', ng: '발생' },
+const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 Rev.1) 기준
+  { id: 'vis', grp: '외관', name: '외관 (Visual Check)', method: 'Visual', mode: 'okng', ok: 'Accepted', ng: 'Rejected' },
+  { id: 'thk', grp: '치수 Size', name: '두께 Thickness', method: '+0.13 / −0.10 mm', unit: 'mm', mode: 'nom', nomKey: 'thk', tolP: 0.13, tolM: 0.10, dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
+  { id: 'len', grp: '치수 Size', name: '길이 Length', method: '≤0.15% (max 0.5mm)', unit: 'mm', mode: 'nom', nomKey: 'lenNom', tolKey: 'lenTol', dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
+  { id: 'wid', grp: '치수 Size', name: '폭 Width', method: '≤0.10% (max 0.4mm)', unit: 'mm', mode: 'nom', nomKey: 'widNom', tolKey: 'widTol', dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
+  { id: 'sq', grp: '치수 Size', name: '직각도 Squareness', method: 'any point ≤0.25mm', unit: 'mm', mode: 'fixed', lsl: null, usl: 0.25, dec: 2, pts: 4, ptl: ['Length Up', 'Length Down', 'Width Left', 'Width Right'] },
+  { id: 'wl', grp: '치수 Size', name: '마모층 Wear Layer', method: 'Nominal +0.13 / −0.0', unit: 'mm', mode: 'nom', nomKey: 'topT', tolP: 0.13, tolM: 0, dec: 3 },
+  { id: 'sg', grp: '물성', name: '비중 Specific Gravity', method: '-', unit: 'g/cm³', mode: 'fixed', lsl: null, usl: null, dec: 3 },
+  { id: 'gl', grp: '물성', name: '광택도 Surface Gloss', method: 'Gloss meter', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
+  { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', lsl: -0.15, usl: 0.15, dec: 3 },
+  { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', lsl: -0.15, usl: 0.15, dec: 3 },
+  { id: 'cu1', grp: '치수안정성', name: 'Curl (가열 전 재조정 후)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
+  { id: 'cu2', grp: '치수안정성', name: 'Curl (가열 후 24hr 재조정)', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
+  { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
+  { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
 ];
+App.ITEMS_VER = 2;
 App.DEFAULT_ITEMS = DEFAULT_ITEMS;
 
 /* ---------- 저장소: IndexedDB (사진 포함, 브라우저 저장) ---------- */
@@ -119,7 +115,8 @@ const DB = App.DB = {
     idb = await idbOpen();
     for (const s of ['reports', 'masters', 'materials', 'formulas']) App.data[s] = await tx(s, 'readonly', st => st.getAll());
     const kv = await tx('kv', 'readonly', st => st.get('settings'));
-    App.data.settings = Object.assign({ items: DEFAULT_ITEMS, pwHash: null, lockMin: 30, msCycle: 24, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
+    App.data.settings = Object.assign({ items: DEFAULT_ITEMS, itemsVer: App.ITEMS_VER, pwHash: null, lockMin: 30, msCycle: 24, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
+    if ((App.data.settings.itemsVer || 1) < App.ITEMS_VER) { App.data.settings.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS)); App.data.settings.itemsVer = App.ITEMS_VER; await this.saveSettings(); }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
   async put(store, obj) {
