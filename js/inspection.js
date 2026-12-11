@@ -150,6 +150,7 @@ function renderForm(view, params) {
   $('#b-draft').onclick = () => save(false);
   $('#b-done').onclick = () => save(true);
   $('#b-prev').onclick = () => { collect(); printReports([{ ...R, ...judgeReport(R), no: R.no || '(미저장)' }]); };
+  App.printHook = () => { collect(); return reportDoc({ ...R, ...judgeReport(R), no: R.no || '(미저장)' }); };
   $('#ph-in').onchange = async e => { await addPhotos([...e.target.files]); e.target.value = ''; };
   buildSheet(); renderPhotos(); updSpec();
 }
@@ -343,6 +344,7 @@ async function renderDetail(view, [id]) {
   <div class="btns" style="justify-content:space-between"><button class="btn danger" id="b-del">${icon('trash')} 삭제</button><a class="btn" href="#/analysis">${icon('chart')} 이 데이터로 분석하기</a></div>`;
   if (r.photos?.length) { let h = ''; for (const ph of r.photos) { const p = await App.DB.getPhoto(ph.id); if (p) h += `<div class="ph"><img src="${p.thumb}" data-zoom="${ph.id}">${ph.cap ? `<div class="cap">${esc(ph.cap)}</div>` : ''}</div>`; } $('#d-photos').innerHTML = h; $('#d-photos').onclick = e => e.target.dataset.zoom && App.lightbox(e.target.dataset.zoom); }
   $('#b-print').onclick = () => printReports([r]);
+  App.printHook = () => reportDoc(r);
   $('#b-copy').onclick = () => App.go('#/inspect/copy/' + r.id);
   $('#b-del').onclick = async () => { if (!(await App.confirm(`<b>${esc(r.no)}</b> 성적서를 삭제할까요?<br>사진도 함께 삭제되며 되돌릴 수 없습니다.`, '삭제', true))) return;
     for (const ph of r.photos || []) await App.DB.delPhoto(ph.id); await App.DB.del('reports', r.id); App.toast('삭제했습니다'); App.go('#/reports'); };
@@ -351,34 +353,29 @@ async function renderDetail(view, [id]) {
 /* ============================================================
    성적서 출력 (KDF BI + KDF 지적자산 표기)
    ============================================================ */
-async function printReports(list) {
-  const its = items(); let docs = '';
-  for (const r of list) {
-    const ms = App.data.masters.find(m => m.id === r.msId);
-    const info = `<table class="info"><tr><th>성적서 번호</th><td>${esc(r.no)}</td><th>검사일</th><td>${esc(r.date)} (${esc(r.shift)})</td><th>거래처</th><td>${esc(r.client)}</td></tr>
-      <tr><th>제품명</th><td>${esc(r.product)}</td><th>PTN No.</th><td>${esc(r.ptn)}</td><th>PO/LOT</th><td>${esc(r.lot)}</td></tr>
-      <tr><th>규격</th><td>${esc(specStr(r))}</td><th>호기</th><td>${esc(r.machine)}</td><th>마스터샘플</th><td>${ms ? esc(ms.code) : '-'}</td></tr></table>`;
-    const N = r.n; let numRows = '', visRows = '';
-    its.forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false); const pp = P(it);
-      if (it.mode === 'okng') { visRows += `<tr><td style="text-align:left">${esc(it.name)}</td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td><td></td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
-      const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null); const span = pp > 1 ? pp + 1 : 1; const dec = it.dec ?? 3;
-      for (let p = 0; p < pp; p++) numRows += `<tr>${p === 0 ? `<td rowspan="${span}" style="text-align:left">${esc(it.name)}</td><td rowspan="${span}">${esc(it.method || '')}</td><td rowspan="${span}">${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>` : ''}<td style="font-size:9px">${pp > 1 ? esc(ptLabel(it, p)) : ''}</td>${Array.from({ length: N }, (_, s) => { const x = vals[s * pp + p]; return `<td class="${judgeVal(it, x, sp) === false ? 'ng' : ''}">${esc(x ?? '')}</td>`; }).join('')}${p === 0 ? `<td rowspan="${span}"><b>${nv.length ? fmt(SPC.mean(nv), dec) : ''}</b></td><td rowspan="${span}" class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td>` : ''}</tr>`;
-      if (pp > 1) numRows += `<tr><td style="font-size:9px;font-weight:700;color:#2f4ea8">Average</td>${sampleMeans(r, it).map(x => `<td style="font-weight:700;color:#2f4ea8">${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
-    const head = `<tr><th style="width:16%">검사 항목</th><th style="width:12%">시험방법</th><th style="width:12%">규격</th><th style="width:7%">측정점</th>${Array.from({ length: N }, (_, i) => `<th>Sample ${i + 1}</th>`).join('')}<th>X̄</th><th>판정</th></tr>`;
-    let photos = '';
-    if (r.photos?.length) { const fig = []; for (const ph of r.photos.slice(0, 6)) { const p = await App.DB.getPhoto(ph.id); if (p) fig.push(`<figure><img src="${p.full}"><figcaption>${esc(ph.cap || '')}</figcaption></figure>`); } photos = `<div class="sec">제품 사진</div><div class="doc-photos">${fig.join('')}</div>`; }
-    const verdict = r.status !== 'done' ? '작성중 (미완료 문서)' : r.result === 'pass' ? '합 격 (PASS)' : r.result === 'fail' ? '불 합 격 (FAIL)' : '-';
-    const body = `${info}
-      <div class="sec">치수 · 물성 측정 결과</div><table>${head}${numRows || `<tr><td colspan="${N + 6}">-</td></tr>`}</table>
-      ${visRows ? `<div class="sec">외관 검사</div><table>${head.replace('<th>X̄</th>', '')}${visRows}</table>` : ''}
-      <table style="margin-top:10px"><tr><th style="width:17%">종합 판정</th><td class="verdict-big ${r.result === 'fail' ? 'ng' : ''}">${verdict}</td><th style="width:12%">NG 항목</th><td style="text-align:left">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') || '없음'}</td></tr>
-      <tr><th>특이사항</th><td colspan="3" style="text-align:left;white-space:pre-wrap;height:34px">${esc(r.remark || '')}</td></tr></table>
-      ${photos}
-      <div class="doc-sign"><table><tr><th rowspan="2" style="width:28px">결<br>재</th><th>작성(검사자)</th><th>검토</th><th>승인</th></tr><tr><td><b>${esc(r.inspector)}</b></td><td>${esc(r.reviewer)}</td><td>${esc(r.approver)}</td></tr></table></div>`;
-    docs += App.docHTML({ title: '검 사 성 적 서', sub: 'PRODUCT INSPECTION REPORT (KDF)', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)}<br>검사자 ${esc(r.inspector || '-')}<br><span style="color:#888">양식 KDF-F-301-F01 (Rev.1)</span>`, body });
-  }
-  App.print(docs);
+/* 성적서 1장 출력용 문서 (A4 한 장에 맞춤, 사진 제외) */
+function reportDoc(r) {
+  const its = items(); const ms = App.data.masters.find(m => m.id === r.msId); const N = r.n;
+  const info = `<table class="info"><tr><th>성적서 번호</th><td>${esc(r.no)}</td><th>검사일</th><td>${esc(r.date)} (${esc(r.shift)})</td><th>거래처</th><td>${esc(r.client)}</td></tr>
+    <tr><th>제품명</th><td>${esc(r.product)}</td><th>PTN No.</th><td>${esc(r.ptn)}</td><th>PO/LOT</th><td>${esc(r.lot)}</td></tr>
+    <tr><th>규격</th><td>${esc(specStr(r))}</td><th>호기</th><td>${esc(r.machine)}</td><th>엠보 / 마스터</th><td>${esc(r.emboss || '-')} / ${ms ? esc(ms.code) : '-'}</td></tr></table>`;
+  let rows = '', grp = null;
+  its.forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false); const pp = P(it);
+    if (it.grp !== grp) { grp = it.grp; rows += `<tr class="g"><td colspan="${N + 6}">${esc(grp)}</td></tr>`; }
+    if (it.mode === 'okng') { rows += `<tr><td class="l"><b>${esc(it.name)}</b></td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td><td></td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td></td><td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
+    const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null); const span = pp > 1 ? pp + 1 : 1; const dec = it.dec ?? 3;
+    for (let p = 0; p < pp; p++) rows += `<tr>${p === 0 ? `<td rowspan="${span}" class="l"><b>${esc(it.name)}</b></td><td rowspan="${span}">${esc(it.method || '')}</td><td rowspan="${span}">${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>` : ''}<td class="pt">${pp > 1 ? esc(ptLabel(it, p)) : ''}</td>${Array.from({ length: N }, (_, s) => { const x = vals[s * pp + p]; return `<td class="${judgeVal(it, x, sp) === false ? 'ng' : ''}">${esc(x ?? '')}</td>`; }).join('')}${p === 0 ? `<td rowspan="${span}"><b>${nv.length ? fmt(SPC.mean(nv), dec) : ''}</b></td><td rowspan="${span}" class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td>` : ''}</tr>`;
+    if (pp > 1) rows += `<tr class="avg"><td class="pt">Average</td>${sampleMeans(r, it).map(x => `<td>${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
+  const verdict = r.status !== 'done' ? '작성중 (미완료 문서)' : r.result === 'pass' ? '합 격 (PASS)' : r.result === 'fail' ? '불 합 격 (FAIL)' : '-';
+  const body = `${info}
+    <table class="meas"><thead><tr><th style="width:17%">검사 항목</th><th style="width:13%">시험방법</th><th style="width:13%">규격</th><th style="width:8%">측정점</th>${Array.from({ length: N }, (_, i) => `<th>Sample ${i + 1}</th>`).join('')}<th>X̄</th><th style="width:6%">판정</th></tr></thead><tbody>${rows || `<tr><td colspan="${N + 6}">-</td></tr>`}</tbody></table>
+    <div class="doc-bottom"><table class="verd"><tr><th style="width:18%">종합 판정</th><td class="verdict-big ${r.result === 'fail' ? 'ng' : ''}">${verdict}</td></tr>
+      <tr><th>NG 항목</th><td style="text-align:left">${(r.ngItems || []).map(id => esc(its.find(i => i.id === id)?.name || id)).join(', ') || '없음'}</td></tr>
+      <tr><th>특이사항</th><td style="text-align:left;white-space:pre-wrap">${esc(r.remark || '')}</td></tr></table>
+      <table class="sign"><tr><th rowspan="2" style="width:20px">결<br>재</th><th>작성(검사자)</th><th>검토</th><th>승인</th></tr><tr><td><b>${esc(r.inspector)}</b></td><td>${esc(r.reviewer)}</td><td>${esc(r.approver)}</td></tr></table></div>`;
+  return App.docHTML({ title: '검 사 성 적 서', sub: 'PRODUCT INSPECTION REPORT (KDF)', cls: 'compact', no: `No. <b>${esc(r.no)}</b>${r.rev ? ' · Rev.' + r.rev : ''}<br>검사일 ${esc(r.date)} · 검사자 ${esc(r.inspector || '-')}<br><span style="color:#888">양식 KDF-F-301-F01 (Rev.1)</span>`, body });
 }
+function printReports(list) { App.print(list.map(reportDoc).join('')); }
 App.Insp.printReports = printReports;
 
 App.routes.inspect = { nav: 'inspect', render: renderForm };

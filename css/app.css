@@ -425,3 +425,23 @@ table.t tbody tr{transition:background .15s}
 .credit-foot .cf-mark{width:40px;height:40px;flex-shrink:0;animation:float 4s ease-in-out infinite}
 .credit-foot b{color:#fff}
 .credit-foot .cf-name{font-size:17px;letter-spacing:.12em}
+
+/* 성적서 1장 출력 (compact) */
+.doc.compact .doc-h{padding-bottom:6px;margin-bottom:7px}
+.doc.compact .doc-h .logo{height:36px}
+.doc.compact .doc-h .ttl h1{font-size:18px}
+.doc.compact .doc-h .no{font-size:9px;line-height:1.4}
+.doc.compact table{font-size:9px;line-height:1.25}
+.doc.compact th,.doc.compact td{padding:2px 4px}
+.doc.compact table.info{margin-bottom:6px}
+.doc.compact table.meas td.l{text-align:left}
+.doc.compact table.meas td.pt{font-size:8px;color:#555}
+.doc.compact table.meas tr.g td{background:#f1f4fa;text-align:left;font-weight:800;font-size:8.5px;color:#1d3150;padding:1.5px 5px}
+.doc.compact table.meas tr.avg td{font-weight:800;color:#2f4ea8;background:#f6f8ff}
+.doc.compact .doc-bottom{display:flex;gap:8px;margin-top:7px;align-items:stretch}
+.doc.compact .doc-bottom .verd{flex:1}
+.doc.compact .doc-bottom .sign{width:auto}
+.doc.compact .doc-bottom .sign td{width:64px;height:40px}
+.doc.compact .verdict-big{font-size:13px;padding:3px 0}
+.doc.compact .doc-foot{margin-top:8px;padding-top:4px;font-size:8px}
+@media print{ .side,.topbar,.bottomnav,#toasts,#tip,.actbar{display:none!important} }

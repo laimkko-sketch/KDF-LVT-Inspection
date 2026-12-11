@@ -266,8 +266,8 @@ App.csv = (name, rows) => {
 };
 
 /* ---------- 인쇄 (모든 출력물: KDF 로고 + 'KDF 지적자산' 표기) ---------- */
-App.docHTML = function ({ title, sub = '', no = '', body, wm = true }) {
-  return `<div class="doc">
+App.docHTML = function ({ title, sub = '', no = '', body, wm = true, cls = '' }) {
+  return `<div class="doc ${cls}">
     ${wm ? '<div class="doc-wm"><span>KDF 지적자산 · CONFIDENTIAL</span></div>' : ''}
     <div class="doc-h">${logoSVG(false, 46)}
       <div class="ttl"><h1>${esc(title)}</h1><div>${esc(sub)}</div></div>
@@ -278,14 +278,27 @@ App.docHTML = function ({ title, sub = '', no = '', body, wm = true }) {
       <div style="text-align:right;white-space:nowrap">출력일시 ${nowStr()}<br>KDF LVT Inspection System · Designed by Donghyun Kim</div>
     </div></div>`;
 };
+/* A4 한 장에 맞도록 문서마다 축소 비율 계산 (가로 190mm × 세로 275mm 기준) */
+function fitDocs(root) {
+  const prev = root.style.cssText; root.style.cssText = 'display:block;position:absolute;left:-9999px;top:0;width:190mm';
+  const pageH = (275 / 190) * root.offsetWidth;
+  root.querySelectorAll('.doc').forEach(d => { d.style.zoom = ''; const h = d.scrollHeight; if (h > pageH) d.style.zoom = Math.max(0.55, (pageH - 4) / h).toFixed(3); });
+  root.style.cssText = prev;
+}
 App.print = function (docsHTML) {
   const root = $('#print-root'); root.innerHTML = docsHTML;
-  document.body.classList.add('printing');
+  document.body.classList.add('printing'); App._ownPrint = true;
   const imgs = $$('img', root);
   Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
-    setTimeout(() => { window.print(); }, 120);
+    fitDocs(root); setTimeout(() => { window.print(); App._ownPrint = false; }, 120);
   });
 };
+/* 브라우저 인쇄(Ctrl+P)를 눌러도 앱 화면이 아니라 해당 문서가 인쇄되도록 */
+window.addEventListener('beforeprint', () => {
+  if (App._ownPrint || document.body.classList.contains('printing')) return;
+  const root = $('#print-root');
+  if (App.printHook) { try { root.innerHTML = App.printHook(); fitDocs(root); document.body.classList.add('printing'); } catch (e) { console.warn(e); } }
+});
 window.addEventListener('afterprint', () => { document.body.classList.remove('printing'); $('#print-root').innerHTML = ''; });
 
 /* ---------- 라우터 ---------- */
@@ -302,7 +315,7 @@ App.route = function () {
   const r = App.routes[name] || App.routes.dashboard;
   document.body.classList.remove('nav-open');
   $$('#nav a, #bottomnav a').forEach(a => a.classList.toggle('on', a.dataset.r === (r.nav || name)));
-  const view = $('#view'); view.innerHTML = ''; window.scrollTo(0, 0);
+  const view = $('#view'); view.innerHTML = ''; window.scrollTo(0, 0); App.printHook = null;
   App.cleanup && App.cleanup(); App.cleanup = null;
   view.classList.remove('enter');
   Promise.resolve(r.render(view, params)).then(() => App.animateIn(view));
