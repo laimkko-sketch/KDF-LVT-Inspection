@@ -307,6 +307,37 @@ App.route = function () {
   $$('#nav a, #bottomnav a').forEach(a => a.classList.toggle('on', a.dataset.r === (r.nav || name)));
   const view = $('#view'); view.innerHTML = ''; window.scrollTo(0, 0);
   App.cleanup && App.cleanup(); App.cleanup = null;
-  r.render(view, params);
+  view.classList.remove('enter');
+  Promise.resolve(r.render(view, params)).then(() => App.animateIn(view));
+};
+/* 화면 등장 애니메이션: 카드 순차 등장 + 표 행 페이드 + KPI 숫자 카운트업 */
+App.animateIn = function (view) {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let i = 0; [...view.children].forEach(c => { if (c.classList.contains('grid')) [...c.children].forEach(g => g.style.setProperty('--i', Math.min(i++, 14))); else c.style.setProperty('--i', Math.min(i++, 14)); });
+  view.querySelectorAll('table.t tbody').forEach(tb => [...tb.rows].slice(0, 30).forEach((tr, k) => tr.style.setProperty('--r', k)));
+  void view.offsetWidth; view.classList.add('enter');
+  clearTimeout(view._et); view._et = setTimeout(() => view.classList.remove('enter'), 2200);
+  App.countUp(view);
+};
+App.countUp = function (root) {
+  root.querySelectorAll('.kpi .v').forEach(v => {
+    const tn = [...v.childNodes].find(n => n.nodeType === 3 && /[\d]/.test(n.textContent)); if (!tn) return;
+    const raw = tn.textContent.trim(); const target = parseFloat(raw.replace(/,/g, '')); if (!isFinite(target)) return;
+    const dec = (raw.split('.')[1] || '').length, comma = raw.includes(','); const t0 = performance.now(), dur = 1100;
+    const fmtv = x => comma ? x.toLocaleString('ko-KR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) : x.toFixed(dec);
+    const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4); tn.textContent = fmtv(target * e); if (k < 1) requestAnimationFrame(step); else tn.textContent = raw; };
+    requestAnimationFrame(step);
+  });
+};
+/* 로그인 직후 인트로 */
+App.playIntro = function () {
+  return new Promise(res => {
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return res();
+    const d = document.createElement('div'); d.id = 'intro';
+    d.innerHTML = `<div class="im">${App.markSVG('')}</div><div class="iw">${'KDF'.split('').map((c, i) => `<span style="animation-delay:${.75 + i * .12}s">${c}</span>`).join('')}</div><div class="iu">UNIDECO</div><div class="it">LVT INSPECTION SYSTEM</div><div class="bar"><i></i></div>`;
+    document.body.appendChild(d);
+    let done = false; const end = () => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.remove(); }, 550); res(); };
+    d.onclick = end; setTimeout(end, 2500);
+  });
 };
 })();

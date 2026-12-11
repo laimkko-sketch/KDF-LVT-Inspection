@@ -89,7 +89,7 @@ function result() {
   const r = calc(S.items);
   $('#f-res').innerHTML = `<div class="grid g4" style="margin-bottom:14px">${[['총 투입량', fmtN(r.mass, 2), 'kg'], ['비중 (계산)', r.density ? r.density.toFixed(4) : '—', ''], ['kg당 단가', fmtN(r.unit, 1), '원'], ['총 금액', fmtN(r.price, 0), '원']].map(([l, v, u]) => `<div class="kpi"><div class="l">${l}</div><div class="v" style="font-size:22px">${v}<small>${u}</small></div></div>`).join('')}</div>
     <div class="tw"><table class="t"><thead><tr><th>성분</th><th class="num">질량 (kg)</th><th class="num">PHR</th><th class="num">구성비</th><th class="num">밀도</th></tr></thead><tbody>${CATS.map(c => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c.c};margin-right:6px"></i>${c.label}</td><td class="num mono">${fmtN(r.tot[c.key], 3)}</td><td class="num mono"><b>${r.tot.pvc ? r.phr[c.key].toFixed(2) : '—'}</b></td><td class="num mono">${r.mass ? (r.tot[c.key] / r.mass * 100).toFixed(2) + '%' : '—'}</td><td class="num muted">${c.dens}</td></tr>`).join('')}</tbody></table></div>`;
-  const el = $('#f-donut'); el._w = 0; Charts.mount(el, Charts.donut, { parts: CATS.map(c => ({ label: c.label, value: +r.tot[c.key].toFixed(2), color: c.c })).filter(p => p.value > 0), center: r.density ? r.density.toFixed(3) : '—', centerLabel: '비중', height: 230 });
+  const el = $('#f-donut'); el._w = 0; const first = !el._once; el._once = 1; Charts.mount(el, Charts.donut, { parts: CATS.map(c => ({ label: c.label, value: +r.tot[c.key].toFixed(2), color: c.c })).filter(p => p.value > 0), center: r.density ? r.density.toFixed(3) : '—', centerLabel: '비중', height: 230 }, first);
 }
 async function save(status) {
   if (status === 'active') {

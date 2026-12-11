@@ -57,10 +57,10 @@ function control(o, W) {
   (o.extra || []).forEach(e => { s += hl(e.y, e.label, e.color || '#7c5cd6', '2 3'); });
   // 선 + 점
   let path = ''; o.pts.forEach((p, i) => { if (p.y == null) return; path += (path ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(p.y).toFixed(1); });
-  s += `<path d="${path}" fill="none" stroke="${o.color || '#4865c0'}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  s += `<path class="ln" pathLength="1" d="${path}" fill="none" stroke="${o.color || '#4865c0'}" stroke-width="1.8" stroke-linejoin="round"/>`;
   o.pts.forEach((p, i) => {
     if (p.y == null) return; const bad = p.flags && p.flags.length;
-    s += `<circle cx="${x(i)}" cy="${y(p.y)}" r="${bad ? 4.6 : 3.2}" fill="${bad ? '#e04f5f' : '#fff'}" stroke="${bad ? '#e04f5f' : (o.color || '#4865c0')}" stroke-width="1.8" data-tip="${esc((p.label || '#' + (i + 1)) + '\n값: ' + (+p.y).toFixed(o.dec ?? 3) + (bad ? '\n⚠ ' + p.flags.map(f => window.SPC.RULE_TXT[f]).join(', ') : '') + (p.tip ? '\n' + p.tip : ''))}"/>`;
+    s += `<circle style="--k:${i}" cx="${x(i)}" cy="${y(p.y)}" r="${bad ? 4.6 : 3.2}" fill="${bad ? '#e04f5f' : '#fff'}" stroke="${bad ? '#e04f5f' : (o.color || '#4865c0')}" stroke-width="1.8" data-tip="${esc((p.label || '#' + (i + 1)) + '\n값: ' + (+p.y).toFixed(o.dec ?? 3) + (bad ? '\n⚠ ' + p.flags.map(f => window.SPC.RULE_TXT[f]).join(', ') : '') + (p.tip ? '\n' + p.tip : ''))}"/>`;
   });
   s += xLabels(W, H, m, o.pts.map(p => p.short || ''), x);
   return wrap(W, H, s);
@@ -87,8 +87,8 @@ function histogram(o, W) {
   const sc = nice(0, yMax, 4); const y = lin(0, sc.hi, H - m.b, m.t);
   let s = frame(W, H, m, y, sc.ticks);
   counts.forEach((c, i) => { const x0 = x(b0 + i * bw), x1 = x(b0 + (i + 1) * bw);
-    s += `<rect x="${x0 + .8}" y="${y(c)}" width="${Math.max(1, x1 - x0 - 1.6)}" height="${H - m.b - y(c)}" rx="2" fill="${o.color || '#4865c0'}" opacity=".78" data-tip="${(b0 + i * bw).toFixed(4)} ~ ${(b0 + (i + 1) * bw).toFixed(4)}\n빈도: ${c}"/>`; });
-  const curve = (sdv, col, dash) => { if (!(sdv > 0)) return ''; let p = ''; for (let i = 0; i <= 80; i++) { const xv = lo + (hi - lo) * i / 80; const yy = v.length * bw * pdf((xv - mean) / sdv, sdv); p += (i ? 'L' : 'M') + x(xv).toFixed(1) + ',' + y(yy).toFixed(1); } return `<path d="${p}" fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`; };
+    s += `<rect class="bv" style="--k:${i}" x="${x0 + .8}" y="${y(c)}" width="${Math.max(1, x1 - x0 - 1.6)}" height="${H - m.b - y(c)}" rx="2" fill="${o.color || '#4865c0'}" opacity=".78" data-tip="${(b0 + i * bw).toFixed(4)} ~ ${(b0 + (i + 1) * bw).toFixed(4)}\n빈도: ${c}"/>`; });
+  const curve = (sdv, col, dash) => { if (!(sdv > 0)) return ''; let p = ''; for (let i = 0; i <= 80; i++) { const xv = lo + (hi - lo) * i / 80; const yy = v.length * bw * pdf((xv - mean) / sdv, sdv); p += (i ? 'L' : 'M') + x(xv).toFixed(1) + ',' + y(yy).toFixed(1); } return `<path ${dash ? 'class="fade"' : 'class="ln" pathLength="1"'} d="${p}" fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`; };
   s += curve(o.sd, '#f08a4b') + (o.sdWithin ? curve(o.sdWithin, '#7c5cd6', true) : '');
   const vl = (val, lab, col) => val == null || !isFinite(val) ? '' : `<line x1="${x(val)}" x2="${x(val)}" y1="${m.t - 4}" y2="${H - m.b}" stroke="${col}" stroke-width="2" ${lab === 'Target' ? 'stroke-dasharray="4 3"' : ''}/><text x="${x(val)}" y="${m.t - 8}" text-anchor="middle" font-size="${fs(W)}" font-weight="800" fill="${col}">${lab}</text>`;
   s += vl(o.lsl, 'LSL', '#e04f5f') + vl(o.usl, 'USL', '#e04f5f') + vl(o.target, 'Target', '#2f9d5a');
@@ -105,7 +105,7 @@ function bars(o, W) {
   const n = o.values.length, bwid = (W - m.l - m.r) / n; const x = i => m.l + bwid * (i + .5);
   let s = frame(W, H, m, y, sc.ticks, { yfmt: o.yfmt });
   o.values.forEach((v, i) => { const c = o.colors ? (typeof o.colors === 'function' ? o.colors(v, i) : o.colors[i]) : (o.color || PAL[0]);
-    const bw = Math.min(46, bwid * .64); s += `<rect x="${x(i) - bw / 2}" y="${Math.min(y(v), y(0))}" width="${bw}" height="${Math.abs(y(0) - y(v))}" rx="4" fill="${c}" data-tip="${esc(o.labels[i] + '\n' + (o.fmt ? o.fmt(v) : v))}"/>`;
+    const bw = Math.min(46, bwid * .64); s += `<rect class="bv" style="--k:${i}" x="${x(i) - bw / 2}" y="${Math.min(y(v), y(0))}" width="${bw}" height="${Math.abs(y(0) - y(v))}" rx="4" fill="${c}" data-tip="${esc(o.labels[i] + '\n' + (o.fmt ? o.fmt(v) : v))}"/>`;
     if (o.showVal !== false && n <= 16) s += `<text x="${x(i)}" y="${Math.min(y(v), y(0)) - 4}" text-anchor="middle" font-size="${fs(W) - 1}" font-weight="700" fill="${TXT}">${o.fmt ? o.fmt(v) : v}</text>`; });
   (o.refs || []).forEach(r => { s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(r.y)}" y2="${y(r.y)}" stroke="${r.color}" stroke-dasharray="5 4" stroke-width="1.4"/><text x="${W - m.r}" y="${y(r.y) - 4}" text-anchor="end" font-size="${fs(W) - 1}" font-weight="700" fill="${r.color}">${r.label}</text>`; });
   if (o.rot) o.labels.forEach((l, i) => { s += `<text transform="translate(${x(i)},${H - m.b + 10}) rotate(-35)" text-anchor="end" font-size="${fs(W) - 1}" fill="${TXT}">${esc(l)}</text>`; });
@@ -126,7 +126,7 @@ function hbars(o, W) {
     s += `<text x="${m.l - 8}" y="${yy + rowH / 2 + 4}" text-anchor="end" font-size="${fs(W)}" fill="#1d2a3d" font-weight="600">${esc(o.labels[i])}</text>
       <rect x="${m.l}" y="${yy + 5}" width="${W - m.l - m.r}" height="${rowH - 10}" rx="5" fill="#f2f4f8"/>
       ${v == null || !isFinite(v) ? `<text x="${m.l + 6}" y="${yy + rowH / 2 + 4}" font-size="${fs(W) - 1}" fill="#a0abbb">데이터 없음</text>` :
-      `<rect x="${m.l}" y="${yy + 5}" width="${Math.max(2, x(Math.max(0, v)) - m.l)}" height="${rowH - 10}" rx="5" fill="${c}" data-tip="${esc(o.labels[i] + '\n' + (o.fmt ? o.fmt(v) : v) + (o.tips ? '\n' + o.tips[i] : ''))}"/>
+      `<rect class="bh" style="--k:${i}" x="${m.l}" y="${yy + 5}" width="${Math.max(2, x(Math.max(0, v)) - m.l)}" height="${rowH - 10}" rx="5" fill="${c}" data-tip="${esc(o.labels[i] + '\n' + (o.fmt ? o.fmt(v) : v) + (o.tips ? '\n' + o.tips[i] : ''))}"/>
        <text x="${x(Math.max(0, v)) + 5}" y="${yy + rowH / 2 + 4}" font-size="${fs(W) - .5}" font-weight="800" fill="#1d2a3d">${o.fmt ? o.fmt(v) : v}</text>`}`; });
   return wrap(W, H, s);
 }
@@ -140,10 +140,10 @@ function combo(o, W) {
   const bwid = (W - m.l - m.r) / n, x = i => m.l + bwid * (i + .5);
   let s = frame(W, H, m, yb, sb.ticks);
   [0, 25, 50, 75, 100].map(p => (o.lineMin ?? 0) + ((o.lineMax ?? 100) - (o.lineMin ?? 0)) * p / 100).forEach(t => { s += `<text x="${W - m.r + 6}" y="${yl(t) + 3.5}" font-size="${fs(W) - 1}" fill="#f08a4b">${o.lfmt ? o.lfmt(t) : t}</text>`; });
-  o.bars.forEach((v, i) => { const bw = Math.min(40, bwid * .58); s += `<rect x="${x(i) - bw / 2}" y="${yb(v)}" width="${bw}" height="${H - m.b - yb(v)}" rx="4" fill="${o.barColor || '#4865c0'}" opacity=".85" data-tip="${esc(o.labels[i] + '\n' + o.barLabel + ': ' + v)}"/>`; });
+  o.bars.forEach((v, i) => { const bw = Math.min(40, bwid * .58); s += `<rect class="bv" style="--k:${i}" x="${x(i) - bw / 2}" y="${yb(v)}" width="${bw}" height="${H - m.b - yb(v)}" rx="4" fill="${o.barColor || '#4865c0'}" opacity=".85" data-tip="${esc(o.labels[i] + '\n' + o.barLabel + ': ' + v)}"/>`; });
   let p = ''; o.line.forEach((v, i) => { if (v == null) return; p += (p ? 'L' : 'M') + x(i) + ',' + yl(v); });
-  s += `<path d="${p}" fill="none" stroke="#f08a4b" stroke-width="2.4"/>`;
-  o.line.forEach((v, i) => { if (v == null) return; s += `<circle cx="${x(i)}" cy="${yl(v)}" r="4" fill="#fff" stroke="#f08a4b" stroke-width="2.2" data-tip="${esc(o.labels[i] + '\n' + o.lineLabel + ': ' + (o.lfmt ? o.lfmt(v) : v))}"/>`; });
+  s += `<path class="ln" pathLength="1" d="${p}" fill="none" stroke="#f08a4b" stroke-width="2.4"/>`;
+  o.line.forEach((v, i) => { if (v == null) return; s += `<circle style="--k:${i}" cx="${x(i)}" cy="${yl(v)}" r="4" fill="#fff" stroke="#f08a4b" stroke-width="2.2" data-tip="${esc(o.labels[i] + '\n' + o.lineLabel + ': ' + (o.lfmt ? o.lfmt(v) : v))}"/>`; });
   s += xLabels(W, H, m, o.labels, x);
   return wrap(W, H, s);
 }
@@ -152,13 +152,13 @@ function combo(o, W) {
 function donut(o, W) {
   const H = o.height || 220; const tot = o.parts.reduce((a, p) => a + p.value, 0);
   if (!tot) return noData(W, H);
-  const cx = Math.min(W / 2, H / 2 + 10), cy = H / 2, R = H / 2 - 12, r = R * .62; let a0 = -Math.PI / 2, s = '';
+  const cx = Math.min(W / 2, H / 2 + 10), cy = H / 2, R = H / 2 - 12, r = R * .62; let a0 = -Math.PI / 2, s = '<g class="dn">';
   o.parts.forEach((p, i) => { if (!p.value) return; const a1 = a0 + p.value / tot * Math.PI * 2; const big = a1 - a0 > Math.PI ? 1 : 0;
     const P = (a, rr) => `${cx + rr * Math.cos(a)},${cy + rr * Math.sin(a)}`;
     const d = p.value === tot ? `M${cx - R},${cy}A${R},${R} 0 1 1 ${cx + R},${cy}A${R},${R} 0 1 1 ${cx - R},${cy}M${cx - r},${cy}A${r},${r} 0 1 0 ${cx + r},${cy}A${r},${r} 0 1 0 ${cx - r},${cy}Z`
       : `M${P(a0, R)}A${R},${R} 0 ${big} 1 ${P(a1, R)}L${P(a1, r)}A${r},${r} 0 ${big} 0 ${P(a0, r)}Z`;
     s += `<path d="${d}" fill="${p.color || PAL[i % PAL.length]}" fill-rule="evenodd" data-tip="${esc(p.label + '\n' + p.value + ' (' + (p.value / tot * 100).toFixed(1) + '%)')}"/>`; a0 = a1; });
-  s += `<text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="22" font-weight="850" fill="#0f1c2e">${o.center ?? tot}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="${TXT}">${o.centerLabel || '합계'}</text>`;
+  s += '</g>'; s += `<text class="fade" x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="22" font-weight="850" fill="#0f1c2e">${o.center ?? tot}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="${TXT}">${o.centerLabel || '합계'}</text>`;
   const lx = cx + R + 22; if (lx < W - 60) o.parts.forEach((p, i) => { const yy = cy - o.parts.length * 11 + i * 22 + 8;
     s += `<rect x="${lx}" y="${yy - 9}" width="11" height="11" rx="3" fill="${p.color || PAL[i % PAL.length]}"/><text x="${lx + 17}" y="${yy}" font-size="12" fill="#1d2a3d">${esc(p.label)} <tspan font-weight="800">${p.value}</tspan> <tspan fill="${TXT}">(${(p.value / tot * 100).toFixed(0)}%)</tspan></text>`; });
   return wrap(W, H, s);
@@ -226,10 +226,10 @@ function pareto(o, W) {
   s += `<line x1="${m.l}" x2="${W - m.r}" y1="${yl(80)}" y2="${yl(80)}" stroke="#f08a4b" stroke-dasharray="3 4" opacity=".7"/>`;
   let cum = 0, p = '';
   vals.forEach((v, i) => { cum += v; const bw = Math.min(46, bwid * .62);
-    s += `<rect x="${x(i) - bw / 2}" y="${yb(v)}" width="${bw}" height="${H - m.b - yb(v)}" rx="4" fill="${PAL[6]}" opacity="${1 - i * .06}" data-tip="${esc(labs[i] + '\n' + v + '건 · 누적 ' + (cum / tot * 100).toFixed(1) + '%')}"/>
+    s += `<rect class="bv" style="--k:${i}" x="${x(i) - bw / 2}" y="${yb(v)}" width="${bw}" height="${H - m.b - yb(v)}" rx="4" fill="${PAL[6]}" opacity="${1 - i * .06}" data-tip="${esc(labs[i] + '\n' + v + '건 · 누적 ' + (cum / tot * 100).toFixed(1) + '%')}"/>
       <text transform="translate(${x(i)},${H - m.b + 10}) rotate(-30)" text-anchor="end" font-size="${fs(W) - 1.5}" fill="${TXT}">${esc(labs[i])}</text>`;
     p += (i ? 'L' : 'M') + x(i) + ',' + yl(cum / tot * 100); });
-  s += `<path d="${p}" fill="none" stroke="#f08a4b" stroke-width="2.2"/>`;
+  s += `<path class="ln" pathLength="1" d="${p}" fill="none" stroke="#f08a4b" stroke-width="2.2"/>`;
   cum = 0; vals.forEach((v, i) => { cum += v; s += `<circle cx="${x(i)}" cy="${yl(cum / tot * 100)}" r="3.5" fill="#fff" stroke="#f08a4b" stroke-width="2"/>`; });
   return wrap(W, H, s);
 }
@@ -242,7 +242,7 @@ function heatmap(o, W) {
   o.cols.forEach((c, j) => { if (o.cols.length < 14 || j % 2 === 0) s += `<text x="${m.l + cw * (j + .5)}" y="${m.t - 9}" text-anchor="middle" font-size="${fs(W) - 1.5}" fill="${TXT}">${esc(c)}</text>`; });
   o.rows.forEach((r, i) => { const yy = m.t + i * rh; s += `<text x="${m.l - 8}" y="${yy + rh / 2 + 4}" text-anchor="end" font-size="${fs(W) - .5}" fill="#1d2a3d" font-weight="600">${esc(r)}</text>`;
     o.cols.forEach((c, j) => { const cell = o.cells[i][j]; const col = cell && cell.v != null ? o.color(cell.v) : '#f3f5f8';
-      s += `<rect x="${m.l + cw * j + 1.5}" y="${yy + 1.5}" width="${cw - 3}" height="${rh - 3}" rx="4" fill="${col}" ${cell ? `data-tip="${esc(r + ' · ' + c + '\n' + cell.t)}"` : ''}/>`;
+      s += `<rect class="fade" x="${m.l + cw * j + 1.5}" y="${yy + 1.5}" width="${cw - 3}" height="${rh - 3}" rx="4" fill="${col}" ${cell ? `data-tip="${esc(r + ' · ' + c + '\n' + cell.t)}"` : ''}/>`;
       if (cell && cell.v != null && cw > 38) s += `<text x="${m.l + cw * (j + .5)}" y="${yy + rh / 2 + 4}" text-anchor="middle" font-size="${fs(W) - 2}" font-weight="700" fill="${o.textColor ? o.textColor(cell.v) : '#fff'}" pointer-events="none">${cell.s ?? ''}</text>`; }); });
   return wrap(W, H, s);
 }
@@ -257,10 +257,11 @@ function spark(o, W) {
 
 /* 반응형 마운트 — 컨테이너 폭에 맞춰 다시 그림 */
 const observers = new Set();
-function mount(el, fn, opts) {
+function mount(el, fn, opts, anim = true) {
   if (!el) return;
   const draw = () => { const w = Math.max(260, Math.round(el.clientWidth || 600)); if (el._w === w) return; el._w = w; el.innerHTML = fn(opts, w); };
-  el.classList.add('chart'); draw();
+  el.classList.add('chart'); if (anim) el.classList.add('anim'); draw();
+  clearTimeout(el._at); el._at = setTimeout(() => el.classList.remove('anim'), 2600);
   if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => draw()); ro.observe(el); observers.add(ro); }
 }
 function legend(items) { return `<div class="legend">${items.map(([c, l, dash]) => `<span><i style="background:${dash ? 'transparent;border-top:2px dashed ' + c + ';height:0;border-radius:0;vertical-align:3px' : c}"></i>${l}</span>`).join('')}</div>`; }

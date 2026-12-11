@@ -291,3 +291,112 @@ table.sheet tr.grp td{background:#eef2f9;font-weight:800;font-size:11.5px;color:
   .actbar .verdict{font-size:13px;padding:6px 10px}
   .actbar #live-ng{display:none}
 }
+
+/* ════════════════════ Motion / 애니메이션 ════════════════════ */
+@keyframes fadeUp{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes growY{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes growX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes pop{0%{transform:scale(0);opacity:0}70%{transform:scale(1.35)}100%{transform:scale(1);opacity:1}}
+@keyframes spinIn{from{transform:rotate(-120deg) scale(.55);opacity:0}to{transform:none;opacity:1}}
+@keyframes shine{0%{left:-60%}60%,100%{left:130%}}
+@keyframes drift1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(12vw,8vh) scale(1.25)}}
+@keyframes drift2{0%,100%{transform:translate(0,0) scale(1.1)}50%{transform:translate(-10vw,-12vh) scale(.9)}}
+@keyframes drift3{0%,100%{transform:translate(0,0)}50%{transform:translate(6vw,-10vh)}}
+@keyframes gridMove{from{background-position:0 0}to{background-position:48px 48px}}
+@keyframes breathe{0%,100%{filter:drop-shadow(0 10px 30px rgba(72,101,192,.45))}50%{filter:drop-shadow(0 14px 44px rgba(240,138,75,.55))}}
+@keyframes qA{from{transform:translate(-60px,-60px) rotate(-25deg);opacity:0}} @keyframes qB{from{transform:translate(60px,-60px) rotate(25deg);opacity:0}}
+@keyframes qC{from{transform:translate(-60px,60px) rotate(25deg);opacity:0}} @keyframes qD{from{transform:translate(60px,60px) rotate(-25deg);opacity:0}}
+@keyframes letter{from{opacity:0;transform:translateY(40px) rotateX(70deg);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+@keyframes track{from{letter-spacing:1.4em;opacity:0}to{letter-spacing:.42em;opacity:1}}
+@keyframes ring{from{transform:scale(.4);opacity:.9}to{transform:scale(2.6);opacity:0}}
+@keyframes sheen{from{transform:translateX(-120%) skewX(-20deg)}to{transform:translateX(220%) skewX(-20deg)}}
+@keyframes logoSpin{0%{transform:rotate(0)}60%{transform:rotate(380deg) scale(.85)}100%{transform:rotate(360deg)}}
+
+/* 잠금 화면: 오로라 + 움직이는 격자 */
+#lock{overflow:hidden}
+#lock .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.55;pointer-events:none}
+#lock .b1{width:46vw;height:46vw;left:-10vw;top:-12vw;background:#3f5fb8;animation:drift1 16s ease-in-out infinite}
+#lock .b2{width:40vw;height:40vw;right:-8vw;bottom:-14vw;background:#f07f3c;opacity:.35;animation:drift2 19s ease-in-out infinite}
+#lock .b3{width:28vw;height:28vw;left:40vw;bottom:-10vw;background:#4fb36b;opacity:.22;animation:drift3 14s ease-in-out infinite}
+#lock .b4{width:22vw;height:22vw;right:20vw;top:-8vw;background:#f7cf3a;opacity:.18;animation:drift1 21s ease-in-out infinite reverse}
+#lock .grid-bg{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:48px 48px;animation:gridMove 6s linear infinite;-webkit-mask-image:radial-gradient(circle at 50% 45%,#000 0,transparent 70%);mask-image:radial-gradient(circle at 50% 45%,#000 0,transparent 70%)}
+.lock-card{position:relative;z-index:2;animation:fadeUp .9s cubic-bezier(.2,.8,.2,1) both}
+.lock-card .brand-mark{animation:float 4s ease-in-out infinite,breathe 5s ease-in-out infinite}
+.lock-card .brand-mark svg path:nth-of-type(1){animation:qA .9s .1s cubic-bezier(.2,.9,.3,1.2) both}
+.lock-card .brand-mark svg path:nth-of-type(2){animation:qB .9s .2s cubic-bezier(.2,.9,.3,1.2) both}
+.lock-card .brand-mark svg path:nth-of-type(3){animation:qC .9s .3s cubic-bezier(.2,.9,.3,1.2) both}
+.lock-card .brand-mark svg path:nth-of-type(4){animation:qD .9s .4s cubic-bezier(.2,.9,.3,1.2) both}
+.lock-field{transition:border-color .25s,box-shadow .25s}
+.lock-field:focus-within{border-color:rgba(125,149,224,.7);box-shadow:0 0 0 4px rgba(72,101,192,.25),0 10px 40px rgba(72,101,192,.25)}
+.lock-field button{position:relative;overflow:hidden}
+.lock-field button::after,.btn.grad::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);animation:shine 3.2s ease-in-out infinite}
+.btn.grad{position:relative;overflow:hidden;background-size:200% 200%;transition:transform .15s,box-shadow .2s}
+.btn.grad:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(124,92,214,.35)}
+
+/* 인트로 (로그인 직후) */
+#intro{position:fixed;inset:0;z-index:1100;background:radial-gradient(circle at 50% 45%,#1b2c4a 0,#0b1524 65%);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:22px;perspective:800px;cursor:pointer}
+#intro.out{animation:fadeIn .6s reverse forwards}
+#intro .im{width:120px;height:120px;position:relative}
+#intro .im svg{width:100%;height:100%;overflow:visible}
+#intro .im svg path:nth-of-type(1){animation:qA 1s .05s cubic-bezier(.2,.9,.25,1.25) both}
+#intro .im svg path:nth-of-type(2){animation:qB 1s .15s cubic-bezier(.2,.9,.25,1.25) both}
+#intro .im svg path:nth-of-type(3){animation:qC 1s .25s cubic-bezier(.2,.9,.25,1.25) both}
+#intro .im svg path:nth-of-type(4){animation:qD 1s .35s cubic-bezier(.2,.9,.25,1.25) both}
+#intro .im::before,#intro .im::after{content:"";position:absolute;inset:0;border-radius:28px;border:2px solid rgba(160,180,240,.5);animation:ring 1.6s .9s ease-out both}
+#intro .im::after{animation-delay:1.15s;border-color:rgba(240,138,75,.45)}
+#intro .iw{display:flex;font:900 64px/1 "Arial Black",Arial,sans-serif;color:#fff;letter-spacing:.04em;position:relative;overflow:hidden}
+#intro .iw span{display:inline-block;animation:letter .8s cubic-bezier(.2,.8,.2,1) both}
+#intro .iw::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent);animation:sheen 1.1s 1.5s ease-in-out both}
+#intro .iu{font:900 15px/1 "Arial Black",Arial,sans-serif;color:#9fb0c9;animation:track 1.1s 1.05s cubic-bezier(.2,.8,.2,1) both;margin-top:-8px}
+#intro .it{font-size:12px;letter-spacing:.3em;color:#6f819c;animation:fadeIn .8s 1.5s both}
+#intro .bar{width:160px;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+#intro .bar i{display:block;height:100%;background:var(--grad);animation:growX 2s .2s cubic-bezier(.6,0,.2,1) both;transform-origin:left}
+
+/* 사이드바 로고 → 홈 */
+.side-brand{cursor:pointer;transition:background .2s;text-decoration:none}
+.side-brand:hover{background:rgba(255,255,255,.04)}
+.side-brand:hover svg.mark{animation:logoSpin .9s cubic-bezier(.3,.7,.3,1)}
+.side-brand svg.mark,.topbar .mlogo{transition:transform .3s}
+.topbar .mlogo{cursor:pointer}
+.nav a{position:relative;overflow:hidden}
+.nav a::before{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(125,149,224,.18),transparent);transition:width .3s}
+.nav a:hover::before{width:100%}
+.nav a svg{transition:transform .25s}
+.nav a:hover svg{transform:scale(1.15) rotate(-6deg)}
+.nav a.on svg{color:#9fb4f0}
+
+/* 페이지 전환 & 카드 등장 */
+.content.enter>*{animation:fadeUp .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 55ms)}
+.content.enter .grid>*{animation:fadeUp .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0) * 55ms)}
+.topbar h2{animation:fadeIn .4s both}
+.card,.kpi{transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s}
+.kpi:hover,.grid>.card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(16,30,54,.10)}
+.kpi::after{transition:transform .6s}
+.kpi:hover::after{transform:scale(1.8)}
+table.t tbody tr{transition:background .15s}
+.content.enter table.t tbody tr{animation:fadeIn .4s both;animation-delay:calc(var(--r,0) * 25ms + 150ms)}
+.btn{transition:all .18s}
+.btn:active{transform:scale(.96)}
+.pill{transition:transform .2s}
+.verdict{animation:pop .5s cubic-bezier(.2,.9,.3,1.3) both}
+.ph{transition:transform .25s,box-shadow .25s}
+.ph:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 10px 24px rgba(0,0,0,.12)}
+.lightbox{animation:fadeIn .25s} .lightbox img{animation:pop .35s both}
+.bottomnav a.fab span.c{transition:transform .25s}
+.bottomnav a.fab:active span.c{transform:scale(.9) rotate(90deg)}
+
+/* 차트 애니메이션 (최초 표시 때) */
+.chart.anim svg rect.bv{transform-box:fill-box;transform-origin:bottom;animation:growY .8s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--k,0) * 35ms)}
+.chart.anim svg rect.bh{transform-box:fill-box;transform-origin:left;animation:growX .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--k,0) * 45ms)}
+.chart.anim svg path.ln{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.3s .25s cubic-bezier(.5,0,.2,1) forwards}
+.chart.anim svg circle{transform-box:fill-box;transform-origin:center;animation:pop .45s cubic-bezier(.2,.9,.3,1.3) both;animation-delay:calc(.5s + var(--k,0) * 12ms)}
+.chart.anim svg g.dn{transform-box:fill-box;transform-origin:center;animation:spinIn 1s cubic-bezier(.2,.8,.2,1) both}
+.chart.anim svg .fade{animation:fadeIn .8s .4s both}
+.chart svg [data-tip]{transition:opacity .15s,filter .15s}
+.chart svg rect[data-tip]:hover,.chart svg path[data-tip]:hover{filter:brightness(1.12) drop-shadow(0 2px 6px rgba(0,0,0,.18))}
+.chart svg circle[data-tip]:hover{stroke-width:3.5}
+
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}
+@media print{.chart.anim svg *{animation:none!important;stroke-dashoffset:0!important}}

@@ -17,7 +17,8 @@ function buildNav() {
   $('#bottomnav').innerHTML = [['dashboard', '홈', 'dash'], ['reports', '성적서', 'list'], ['inspect', '입력', 'plus', '#/inspect/new', 1], ['analysis', '분석', 'chart'], ['more', '메뉴', 'more']]
     .map(([r, l, ic, href, fab]) => fab ? `<a href="${href}" data-r="${r}" class="fab"><span class="c">${icon(ic, 2.6)}</span></a>` : `<a href="${r === 'more' ? 'javascript:void 0' : href || '#/' + r}" data-r="${r}">${icon(ic)}${l}</a>`).join('');
   $('#bottomnav [data-r="more"]').onclick = () => document.body.classList.add('nav-open');
-  $('#m-logo').innerHTML = App.markSVG('');
+  $('#m-logo').innerHTML = App.markSVG(''); $('#m-logo').onclick = () => App.go('#/dashboard');
+  $('#side-brand').addEventListener('click', () => { if (location.hash === '#/dashboard' || location.hash === '') App.route(); });
   $('#lock-mark').innerHTML = App.markSVG('');
   document.addEventListener('click', e => { if (document.body.classList.contains('nav-open') && !e.target.closest('.side') && !e.target.closest('[data-r="more"]')) document.body.classList.remove('nav-open'); });
   $('#btn-lock').onclick = () => App.auth.lock();
@@ -167,7 +168,7 @@ App.showLock = () => { $('#lock').classList.remove('hidden'); $('#app').classLis
 async function start() {
   await App.DB.init(); buildNav();
   $('#lock-form').onsubmit = async e => { e.preventDefault(); const pw = $('#lock-pw').value;
-    if (await App.auth.check(pw)) { App.auth.unlock(); $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#lock-pw').value = ''; App.route(); }
+    if (await App.auth.check(pw)) { App.auth.unlock(); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
     else { $('#lock-err').textContent = '비밀번호가 올바르지 않습니다'; const f = $('#lock-field'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } };
   window.addEventListener('hashchange', App.route);
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => App.auth.touch(), { passive: true }));
