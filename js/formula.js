@@ -16,7 +16,14 @@ const emptyR = () => ({ pvc: 0, dop: 0, filler: 0, znb: 0, mgoh: 0, stab: 0, pig
    예전 버전에서 자동으로 들어간 시드 원자재는 한 번만 정리한다 */
 const OLD_SEED = ['재벌 2T','재벌 3T','마명 1.65','마명 1.80','샤시','하지','0.7 PE폼','(PE) 0.5 / 5.0T','테코','컴파운드','투명','PVC(원료)','DOTP(가소제)','경탄(CaCO3)','안정제(분말)','액상안정제','안료','난연가소제(DPO)','붕산아연(원료)','수산화마그네슘(ATH)'];
 async function ensureMaterials() {
-  const st = App.data.settings; if (st.seedCleared) return;
+  const st = App.data.settings;
+  /* KDF 기본 원자재: 재벌(보령 KDF / 아산 KDF) — 성분비는 PVC=100 기준 */
+  if (!st.jaebulSeeded) {
+    for (const [name, filler] of [['보령 KDF', 224], ['아산 KDF', 175]]) if (!App.data.materials.some(m => m.cat === '재벌' && m.name === name))
+      await App.DB.put('materials', { id: uid(), cat: '재벌', name, ...emptyR(), pvc: 100, dop: 35.51, filler, price: 0, note: `PVC 100 · 가소제 35.51 · FILLER ${filler} (합 ${(135.51 + filler).toFixed(2)})`, kdf: true, builtin: true });
+    st.jaebulSeeded = true; await App.DB.saveSettings();
+  }
+  if (st.seedCleared) return;
   for (const m of App.data.materials.filter(x => OLD_SEED.includes(x.name) && !x.kdf)) await App.DB.del('materials', m.id);
   st.seedCleared = true; await App.DB.saveSettings();
 }
