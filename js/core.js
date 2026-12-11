@@ -107,7 +107,7 @@ function idbOpen() {
 }
 const tx = (store, mode, fn) => new Promise((res, rej) => {
   const t = idb.transaction(store, mode); const st = t.objectStore(store); const out = fn(st);
-  t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+  t.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);   // 없는 항목은 undefined
   t.onerror = () => rej(t.error);
 });
 const DB = App.DB = {

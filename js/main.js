@@ -85,21 +85,30 @@ App.routes.settings = { nav: 'settings', async render(view) {
   const st = App.data.settings; const u = await App.DB.usage();
   const its = st.items;
   view.innerHTML = `
+  <div class="card cloud-card" style="margin-bottom:18px"><div class="card-h"><h3>☁ 클라우드 실시간 공유 (PC · 휴대폰)</h3><span data-cloud-pill class="cloud-pill"></span></div><div class="card-b">
+    <div id="cloud-status">${App.Cloud ? App.Cloud.statusHTML() : ''}</div>
+    <div class="btns" style="margin-top:12px"><button class="btn pri" id="cl-sync">🔄 지금 동기화</button></div>
+    <details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:12.5px">클라우드 연결 정보 (관리자용)</summary>
+      <div class="fgrid" style="grid-template-columns:1fr;margin-top:10px"><div class="field"><label>Project URL</label><input id="cl-url" placeholder="https://xxxx.supabase.co" value="${esc((App.Cloud && App.Cloud.config() || {}).url || '')}"></div><div class="field"><label>Publishable(anon) key</label><input id="cl-key" placeholder="sb_publishable_… 또는 eyJ…" value="${esc((App.Cloud && App.Cloud.config() || {}).key || '')}"></div></div>
+      <div class="btns" style="margin-top:10px"><button class="btn" id="cl-save">이 기기에 저장 후 다시 연결</button></div>
+      <div class="help muted" style="font-size:11.5px;margin-top:8px;line-height:1.6">보통은 비워 두세요. 앱에 기본 연결 정보가 들어 있습니다. 다른 클라우드로 옮길 때만 사용합니다.</div></details>
+    <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">한 기기에서 저장하면 다른 PC·휴대폰 화면에 몇 초 안에 반영됩니다. 인터넷이 끊겨도 이 기기에 저장해 두었다가 연결되면 자동으로 올립니다. 사진은 다른 기기에서 처음 볼 때 내려받습니다.</div>
+  </div></div>
   <div class="grid g2" style="margin-bottom:18px">
     <div class="card" style="margin:0"><div class="card-h"><h3>🔒 접속 비밀번호</h3></div><div class="card-b">
-      <div class="fgrid" style="grid-template-columns:1fr"><div class="field"><label>현재 비밀번호</label><input type="password" id="pw0"></div><div class="field"><label>새 비밀번호 (4자 이상)</label><input type="password" id="pw1"></div><div class="field"><label>새 비밀번호 확인</label><input type="password" id="pw2"></div>
+      <div class="fgrid" style="grid-template-columns:1fr"><div class="field"><label>현재 비밀번호</label><input type="password" id="pw0"></div><div class="field"><label>새 비밀번호 (6자 이상)</label><input type="password" id="pw1"></div><div class="field"><label>새 비밀번호 확인</label><input type="password" id="pw2"></div>
       <div class="field"><label>자동 잠금 (분, 미사용 시)</label><input type="number" id="lockmin" value="${st.lockMin || 30}"></div></div>
       <div class="btns" style="margin-top:12px"><button class="btn pri" id="pw-save">비밀번호 변경</button><button class="btn" id="lk-save">자동잠금 저장</button></div>
-      <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">${st.pwHash ? '변경된 비밀번호 사용 중' : '초기 비밀번호 사용 중 — 변경을 권장합니다'}. 비밀번호는 이 기기(브라우저)에 해시로 저장되므로 기기마다 따로 설정됩니다. 정적 웹사이트의 비밀번호는 화면 접근을 막는 가벼운 보호이며, 데이터 자체는 이 기기 안에만 저장됩니다.</div>
+      <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">${st.pwHash ? '변경된 비밀번호 사용 중' : '초기 비밀번호 사용 중 — 변경을 권장합니다'}. 클라우드에 연결되어 있으면 바꾼 비밀번호가 모든 PC·휴대폰에 함께 적용됩니다. 클라우드 데이터는 이 비밀번호로 로그인한 KDF 팀 계정만 읽고 쓸 수 있습니다.</div>
     </div></div>
     <div class="card" style="margin:0"><div class="card-h"><h3>💾 데이터 백업 · 복원</h3></div><div class="card-b">
       <div class="kv" style="margin-bottom:14px"><div><small>검사성적서</small><b>${App.data.reports.length}건</b></div><div><small>사진</small><b>${u.photoCount}장 · ${(u.photoBytes / 1048576).toFixed(1)}MB</b></div><div><small>마스터 샘플</small><b>${App.data.masters.length}개</b></div><div><small>배합표</small><b>${App.data.formulas.length}건</b></div>
         ${u.est ? `<div style="grid-column:1/-1"><small>브라우저 저장공간 사용</small><b>${(u.est.usage / 1048576).toFixed(1)}MB / 약 ${(u.est.quota / 1073741824).toFixed(1)}GB</b></div>` : ''}</div>
       <div class="btns"><button class="btn pri" id="bk-exp">${icon('down')} 전체 백업 (사진 포함)</button><button class="btn" id="bk-imp">${icon('up')} 백업 파일 복원</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div>
-      <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">데이터는 지금 사용하는 기기의 브라우저에 저장됩니다. 다른 PC·휴대폰과 공유하려면 백업 파일을 옮겨 복원하세요. 정기 백업을 권장합니다. (여러 기기 실시간 공유는 클라우드 DB 연결 단계에서 지원 예정)</div>
+      <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">데이터는 클라우드와 이 기기에 함께 저장되어 PC·휴대폰이 실시간으로 공유합니다(아래 「클라우드 실시간 공유」). 정기 백업을 권장합니다.</div>
       <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)">
         <div style="font-weight:800;margin-bottom:4px">🗂 기간별 정리 (백업 후 삭제)</div>
-        <div class="muted" style="font-size:11.5px;line-height:1.6;margin-bottom:10px">오래된 검사성적서를 엑셀·PDF·백업파일로 받아둔 뒤 이 기기에서 지울 수 있습니다. 마스터 샘플과 배합표는 지워지지 않습니다.</div>
+        <div class="muted" style="font-size:11.5px;line-height:1.6;margin-bottom:10px">오래된 검사성적서를 엑셀·PDF·백업파일로 받아둔 뒤 지울 수 있습니다(클라우드 연결 시 모든 기기에서 함께 삭제되어 용량이 확보됩니다). 마스터 샘플과 배합표는 지워지지 않습니다.</div>
         <div class="filters" style="gap:8px"><input class="inp" type="date" id="cl-from"><span class="muted">~</span><input class="inp" type="date" id="cl-to"></div>
         <div id="cl-info" class="muted" style="font-size:12.5px;margin:8px 0"></div>
         <div class="btns"><button class="btn sm" id="cl-xlsx">${icon('down')} ① 엑셀</button><button class="btn sm" id="cl-pdf">${icon('print')} ② 성적서 PDF</button><button class="btn sm" id="cl-json">${icon('down')} ③ 백업파일(사진 포함)</button><button class="btn sm danger" id="cl-del">${icon('trash')} 삭제</button></div>
@@ -133,8 +142,12 @@ App.routes.settings = { nav: 'settings', async render(view) {
   $('#it-save').onclick = async () => { st.items = W; await App.DB.saveSettings(); App.toast('규격을 저장했습니다. 저장된 성적서의 판정도 새 규격으로 다시 계산합니다', 'ok');
     for (const r of App.data.reports) { const j = App.Insp.judgeReport(r); if (j.result !== r.result || String(j.ngItems) !== String(r.ngItems)) { Object.assign(r, j); await App.DB.put('reports', r); } } };
   $('#pw-save').onclick = async () => { const [a, b, c] = ['#pw0', '#pw1', '#pw2'].map(s => $(s).value);
-    if (!(await App.auth.check(a))) { App.toast('현재 비밀번호가 맞지 않습니다', 'err'); return; } if (b.length < 4) { App.toast('새 비밀번호는 4자 이상', 'err'); return; } if (b !== c) { App.toast('새 비밀번호 확인이 일치하지 않습니다', 'err'); return; }
-    await App.auth.setPassword(b); App.toast('비밀번호를 변경했습니다', 'ok'); App.route(); };
+    if (!(await App.auth.check(a))) { App.toast('현재 비밀번호가 맞지 않습니다', 'err'); return; } if (b.trim().length < 6) { App.toast('새 비밀번호는 6자 이상', 'err'); return; } if (b !== c) { App.toast('새 비밀번호 확인이 일치하지 않습니다', 'err'); return; }
+    if (App.Cloud && App.Cloud.on) { try { await App.Cloud.setPassword(b.trim()); } catch (e) { App.toast('클라우드 비밀번호 변경 실패: ' + e.message, 'err'); return; } }
+    await App.auth.setPassword(b.trim()); App.toast(App.Cloud && App.Cloud.on ? '비밀번호를 변경했습니다 (모든 기기 공통)' : '비밀번호를 변경했습니다', 'ok'); App.route(); };
+  $('#cl-sync').onclick = async () => { try { await App.Cloud.syncNow(); App.toast('동기화했습니다', 'ok'); } catch (e) { App.toast(e.message, 'err'); } };
+  $('#cl-save').onclick = () => App.Cloud.saveConfig($('#cl-url').value, $('#cl-key').value);
+  if (App.Cloud) App.Cloud.paint();
   $('#lk-save').onclick = async () => { st.lockMin = Math.max(1, +$('#lockmin').value || 30); await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
   $('#ms-save').onclick = async () => { st.msCycle = +$('#ms-c').value || 24; st.msCycleByClient = Object.fromEntries($('#ms-cc').value.split(/[,，\n]/).map(x => x.split(/[=:]/).map(y => y.trim())).filter(([c, v]) => c && +v > 0).map(([c, v]) => [c, +v])); st.msAuthor = $('#ms-au').value.trim(); st.msWarn = +$('#ms-w').value || 3; st.msDE = +$('#ms-de').value || 1; await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
   $('#bk-exp').onclick = async () => { const d = await App.DB.exportAll(); App.download(`KDF_LVT_백업_${today()}.json`, JSON.stringify(d), 'application/json'); App.toast('백업 파일을 저장했습니다', 'ok'); };
@@ -219,8 +232,13 @@ App.addKdfSample = addKdfSample;
 App.showLock = () => { $('#lock').classList.remove('hidden'); $('#app').classList.add('hidden'); setTimeout(() => $('#lock-pw').focus(), 50); };
 async function start() {
   await App.DB.init(); buildNav(); await addKdfSample().catch(e => console.warn(e));
+  if (App.Cloud) App.Cloud.start().catch(e => console.warn('cloud', e));
   $('#lock-form').onsubmit = async e => { e.preventDefault(); const pw = $('#lock-pw').value;
-    const okPw = await App.auth.check(pw); if (okPw) { App.auth.unlock(); if (App.Proc && !App.data.settings.procKey) App.Proc.tryPassword(okPw); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
+    let okPw = await App.auth.check(pw);
+    /* 다른 기기에서 비밀번호를 바꾼 경우: 클라우드 로그인이 되면 통과 (설정이 내려와 비밀번호도 맞춰짐) */
+    if (!okPw && App.Cloud && App.Cloud.ready && await App.Cloud.signIn(pw)) okPw = App.Cloud.pw;
+    else if (okPw && App.Cloud && App.Cloud.ready) App.Cloud.signIn(pw).then(ok => { if (!ok) App.toast('클라우드 연결 실패 — 이 기기에만 저장되고, 연결되면 자동으로 공유됩니다', 'err'); });
+    if (okPw) { App.auth.unlock(); if (App.Proc && !App.data.settings.procKey) App.Proc.tryPassword(okPw); $('#lock-pw').value = ''; const intro = App.playIntro(); setTimeout(() => { $('#lock').classList.add('hidden'); $('#app').classList.remove('hidden'); App.route(); }, 250); await intro; }
     else { $('#lock-err').textContent = '비밀번호가 올바르지 않습니다'; const f = $('#lock-field'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); } };
   window.addEventListener('hashchange', App.route);
   ['click', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => App.auth.touch(), { passive: true }));

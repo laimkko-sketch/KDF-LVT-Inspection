@@ -529,3 +529,14 @@ table.t td.alert{color:#c4162a;font-weight:650}
 .mat2 select:first-child{width:120px;flex:none}
 .mat2 select:last-child{flex:1;min-width:170px}
 @media (max-width:760px){ .mat2{flex-direction:column;min-width:200px} .mat2 select:first-child{width:100%} }
+
+/* 클라우드 상태 표시 */
+.cloud-pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(138,148,166,.14);color:var(--t2,#4a5568);white-space:nowrap}
+.cloud-pill:empty{display:none}
+.cloud-pill i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.cloud-pill.live i{animation:cpulse 1.8s ease-in-out infinite}
+@keyframes cpulse{0%,100%{box-shadow:0 0 0 0 rgba(63,170,99,.55)}60%{box-shadow:0 0 0 6px rgba(63,170,99,0)}}
+.cloud-pill.cp-side{display:flex;justify-content:center;margin-bottom:10px;background:rgba(255,255,255,.06);color:#c9d4e6}
+.cloud-pill.cp-top{margin-right:8px}
+.cloud-card .card-h{display:flex;align-items:center;gap:10px;justify-content:space-between}
+@media (max-width:760px){.cloud-pill.cp-top{font-size:0;padding:5px;gap:0}.cloud-pill.cp-top i{width:10px;height:10px}}
