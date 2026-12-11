@@ -267,6 +267,29 @@ App.download = (name, content, type = 'application/octet-stream') => {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 };
 /* CSV (엑셀에서 한글 깨지지 않게 BOM 포함) */
+/* ---------- 엑셀(xlsx) 표 시트 공통: 제목 · 조건 · 머리글 · 테두리 · 필터 · NG 강조 ---------- */
+App.xlTable = function (wb, name, title, sub, headers, rows, opt = {}) {
+  const ws = wb.addWorksheet(String(name).replace(/[\\/*?:[\]]/g, '').slice(0, 31), { views: [{ state: 'frozen', ySplit: 4, xSplit: opt.freezeCols || 0 }], pageSetup: { orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  const NAVY = 'FF1F2F57', thin = { style: 'thin', color: { argb: 'FFC5CDDA' } }, box = { top: thin, left: thin, bottom: thin, right: thin };
+  ws.getCell('A1').value = 'KDF | ' + title; ws.getCell('A1').font = { bold: true, size: 14, color: { argb: NAVY } };
+  ws.getCell('A2').value = [sub, '출력 ' + nowStr(), 'KDF 지적자산 · 무단 반출 금지'].filter(Boolean).join('   ·   '); ws.getCell('A2').font = { size: 9, color: { argb: 'FF6B7890' } };
+  const hr = ws.getRow(4); headers.forEach((h, i) => { const c = hr.getCell(i + 1); c.value = h; c.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 9.5 }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = box; });
+  hr.height = 30;
+  const numRe = /^-?\d+(\.\d+)?$/;
+  rows.forEach((row, ri) => { const r = ws.getRow(5 + ri); row.forEach((v, i) => { const c = r.getCell(i + 1);
+    c.value = v == null || v === '' ? null : (typeof v === 'string' && numRe.test(v) && v.length < 15 && !/^0\d/.test(v)) ? +v : v;
+    c.border = box; c.font = { size: 9.5 }; c.alignment = { vertical: 'middle', horizontal: typeof c.value === 'number' ? 'right' : 'left' };
+    if (v === 'NG' || v === '불합격' || v === '부적합') c.font = { size: 9.5, bold: true, color: { argb: 'FFC4162A' } };
+    else if (v === 'OK' || v === '합격') c.font = { size: 9.5, color: { argb: 'FF2F7D4A' } }; }); });
+  headers.forEach((h, i) => { let w = String(h).split('\n').reduce((a, s) => Math.max(a, s.length * 1.6), 6); rows.slice(0, 400).forEach(r => { const s = r[i] == null ? '' : String(r[i]); w = Math.max(w, Math.min(42, [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 1.8 : 1.05), 0))); }); ws.getColumn(i + 1).width = Math.min(44, w + 2); });
+  if (rows.length) ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: headers.length } };
+  return ws;
+};
+App.xlSave = async function (wb, fname) {
+  const buf = await wb.xlsx.writeBuffer();
+  App.download(fname, new Blob([buf]), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+};
+App.xlNew = async function () { const X = await App.loadExcel(); const wb = new X.Workbook(); wb.creator = 'KDF LVT Inspection'; wb.created = new Date(); return wb; };
 App.csv = (name, rows) => {
   const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   App.download(name, '﻿' + rows.map(r => r.map(q).join(',')).join('\r\n'), 'text/csv;charset=utf-8');

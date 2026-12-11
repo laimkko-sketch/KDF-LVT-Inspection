@@ -33,7 +33,7 @@ const cpkColor = v => v == null ? '#cbd3df' : v >= 1.33 ? '#2f9d5a' : v >= 1 ? '
 
 function render(view) {
   App.setHeader('품질 분석 · SPC', '공정능력지수 · 관리도 · 분포 · 추이 분석',
-    `<button class="btn pri" id="b-aprint">${icon('print')}<span class="lbl">분석 보고서 출력</span></button>`);
+    `<button class="btn" id="b-axlsx">${icon('down')}<span class="lbl">분석 엑셀</span></button><button class="btn pri" id="b-aprint">${icon('print')}<span class="lbl">분석 보고서 PDF</span></button>`);
   const done = App.data.reports.filter(r => r.status === 'done');
   const uniq = k => [...new Set(done.map(r => r[k]).filter(Boolean))].sort();
   const sel = (id, label, k) => `<select class="inp" id="${id}"><option value="">${label}</option>${uniq(k).map(v => `<option ${S[id.slice(2)] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
@@ -86,6 +86,7 @@ function render(view) {
   $('#a-grp').onclick = e => { if (e.target.dataset.v) { S.grp = e.target.dataset.v; re(); } };
   $('#a-sx').onchange = e => { S.sx = e.target.value; re(); }; $('#a-sy').onchange = e => { S.sy = e.target.value; re(); };
   $('#b-aprint').onclick = printAnalysis;
+  $('#b-axlsx').onclick = exportAnalysis;
   draw();
 }
 
@@ -188,6 +189,34 @@ function draw() {
   S._cache = { list, it, d, a, cc, cpks };
 }
 
+/* 분석 결과 엑셀: 공정능력 요약(전 항목) · 선택 항목 부분군 데이터 · 관리도 값 · 그룹별 비교 */
+async function exportAnalysis() {
+  const { list, it, d, a, cc, cpks } = S._cache || {}; if (!list || !list.length) { App.toast('분석할 데이터가 없습니다', 'err'); return; }
+  App.toast('엑셀 만드는 중…');
+  let wb; try { wb = await App.xlNew(); } catch (e) { App.toast(e.message, 'err'); return; }
+  const cond = [S.from || S.to ? `기간 ${S.from || '처음'} ~ ${S.to || '현재'}` : '전체 기간', S.client && '거래처 ' + S.client, S.ptn && 'PTN ' + S.ptn, S.machine && '호기 ' + S.machine, S.shift, S.last && `최근 ${S.last}개 부분군`].filter(Boolean).join(' · ') + ` · 성적서 ${list.length}건`;
+  const r4 = (v, n = 4) => v == null || isNaN(v) ? '' : +(+v).toFixed(n);
+  App.xlTable(wb, '공정능력 요약', '공정능력 분석 요약', cond,
+    ['항목', '단위', 'n', '부분군', '평균', 'σ 군내', 'σ 전체', 'Min', 'Max', 'LSL', 'USL', 'Cp', 'Cpk', 'Pp', 'Ppk', 'Cpm', '예상 불량 PPM', '실측 불량 PPM', '시그마 수준', '왜도', '첨도', '판정'],
+    cpks.map(({ i, a: x }) => [i.name, i.unit || '', x.n, x.k, r4(x.mean, 5), r4(x.sdWithin, 5), r4(x.sdOverall, 5), r4(x.min, 4), r4(x.max, 4), x.lsl ?? '', x.usl ?? '', r4(x.cp, 3), r4(x.cpk, 3), r4(x.pp, 3), r4(x.ppk, 3), r4(x.cpm, 3), x.ppmExp != null ? Math.round(x.ppmExp) : '', x.ppmObs != null ? Math.round(x.ppmObs) : '', r4(x.sigmaLevel, 2), r4(x.skew, 3), r4(x.kurt, 3), SPC.grade(x.cpk).t]));
+  const maxN = Math.max(1, ...d.rows.map(x => x.v.length));
+  App.xlTable(wb, `${it.name} 데이터`, `${it.name} 측정 데이터 (부분군)`, cond + (d.note ? ' · ' + d.note : ''),
+    ['No', '성적서 번호', '검사일', '주야', '거래처', '제품', 'PTN', '호기', ...Array.from({ length: maxN }, (_, k) => 'x' + (k + 1)), '평균', '범위 R', '표준편차 S', 'LSL', 'USL'],
+    d.rows.map((x, k) => [k + 1, x.r.no, x.r.date, x.r.shift, x.r.client, x.r.product, x.r.ptn, x.r.machine, ...Array.from({ length: maxN }, (_, j) => x.v[j] ?? ''), r4(SPC.mean(x.v), 5), x.v.length > 1 ? r4(Math.max(...x.v) - Math.min(...x.v), 5) : '', x.v.length > 1 ? r4(SPC.sd(x.v), 5) : '', d.lsl ?? '', d.usl ?? '']), { freezeCols: 2 });
+  if (cc) {
+    const RN = ['', '규칙1: 3σ 밖', '규칙2: 9점 연속 한쪽', '규칙3: 6점 연속 증가/감소', '규칙4: 14점 교대', '규칙5: 3점 중 2점 2σ 밖'];
+    App.xlTable(wb, `${it.name} 관리도`, `${it.name} ${cc.kind} 관리도 값`, cond + ` · 중심선 ${r4(cc.top.cl, 5)} · UCL ${r4(cc.top.ucl, 5)} · LCL ${r4(cc.top.lcl, 5)}`,
+      ['No', '구분', cc.kind.startsWith('I') ? '개별값 X' : '평균 X̄', 'CL', 'UCL', 'LCL', cc.kind.includes('S') ? 'S' : cc.kind.startsWith('I') ? 'MR' : 'R', 'CL(2)', 'UCL(2)', '이상 판정'],
+      cc.top.pts.map((p, k) => [k + 1, p.label || '', r4(p.y, 5), r4(cc.top.cl, 5), r4(cc.top.ucl, 5), r4(cc.top.lcl, 5), cc.bot.pts[k] ? r4(cc.bot.pts[k].y, 5) : '', r4(cc.bot.cl, 5), r4(cc.bot.ucl, 5), (p.flags || []).map(f => RN[f] || '규칙' + f).join(', ') || '정상']));
+  }
+  const keys = [['client', '거래처'], ['machine', '호기'], ['ptn', 'PTN'], ['shift', '주야'], ['prodMgr', '생산담당자'], ['inspector', '검사자']];
+  const grp = [];
+  keys.forEach(([k, l]) => { const m = {}; d.rows.forEach(x => { const g = x.r[k] || '(미입력)'; (m[g] = m[g] || []).push(x.v); });
+    Object.entries(m).forEach(([g, subs]) => { const x = SPC.analyze(subs, d.lsl, d.usl, d.target); grp.push([l, g, subs.length, x.n, r4(x.mean, 5), r4(x.sdOverall, 5), r4(x.min, 4), r4(x.max, 4), r4(x.cpk, 3), r4(x.ppk, 3), SPC.grade(x.cpk).t]); }); });
+  App.xlTable(wb, `${it.name} 그룹비교`, `${it.name} 그룹별 비교`, cond, ['기준', '그룹', '성적서', 'n', '평균', 'σ 전체', 'Min', 'Max', 'Cpk', 'Ppk', '판정'], grp);
+  await App.xlSave(wb, `KDF_품질분석_${it.name}_${App.today()}.xlsx`);
+  App.toast('분석 엑셀을 저장했습니다', 'ok');
+}
 /* 분석 보고서 출력 */
 function printAnalysis() {
   const { list, it, d, a, cc, cpks } = S._cache || {}; if (!list) return;

@@ -97,6 +97,13 @@ App.routes.settings = { nav: 'settings', async render(view) {
         ${u.est ? `<div style="grid-column:1/-1"><small>브라우저 저장공간 사용</small><b>${(u.est.usage / 1048576).toFixed(1)}MB / 약 ${(u.est.quota / 1073741824).toFixed(1)}GB</b></div>` : ''}</div>
       <div class="btns"><button class="btn pri" id="bk-exp">${icon('down')} 전체 백업 (사진 포함)</button><button class="btn" id="bk-imp">${icon('up')} 백업 파일 복원</button><input type="file" id="bk-file" accept=".json,application/json" hidden></div>
       <div class="help muted" style="font-size:11.5px;margin-top:10px;line-height:1.6">데이터는 지금 사용하는 기기의 브라우저에 저장됩니다. 다른 PC·휴대폰과 공유하려면 백업 파일을 옮겨 복원하세요. 정기 백업을 권장합니다. (여러 기기 실시간 공유는 클라우드 DB 연결 단계에서 지원 예정)</div>
+      <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)">
+        <div style="font-weight:800;margin-bottom:4px">🗂 기간별 정리 (백업 후 삭제)</div>
+        <div class="muted" style="font-size:11.5px;line-height:1.6;margin-bottom:10px">오래된 검사성적서를 엑셀·PDF·백업파일로 받아둔 뒤 이 기기에서 지울 수 있습니다. 마스터 샘플과 배합표는 지워지지 않습니다.</div>
+        <div class="filters" style="gap:8px"><input class="inp" type="date" id="cl-from"><span class="muted">~</span><input class="inp" type="date" id="cl-to"></div>
+        <div id="cl-info" class="muted" style="font-size:12.5px;margin:8px 0"></div>
+        <div class="btns"><button class="btn sm" id="cl-xlsx">${icon('down')} ① 엑셀</button><button class="btn sm" id="cl-pdf">${icon('print')} ② 성적서 PDF</button><button class="btn sm" id="cl-json">${icon('down')} ③ 백업파일(사진 포함)</button><button class="btn sm danger" id="cl-del">${icon('trash')} 삭제</button></div>
+      </div>
       <div class="btns" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line2)"><button class="btn sm" id="demo-add">예시 데이터 추가</button><button class="btn sm" id="demo-del">예시 데이터 삭제</button></div>
     </div></div>
   </div>
@@ -133,8 +140,26 @@ App.routes.settings = { nav: 'settings', async render(view) {
   $('#bk-exp').onclick = async () => { const d = await App.DB.exportAll(); App.download(`KDF_LVT_백업_${today()}.json`, JSON.stringify(d), 'application/json'); App.toast('백업 파일을 저장했습니다', 'ok'); };
   $('#bk-imp').onclick = () => $('#bk-file').click();
   $('#bk-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const obj = JSON.parse(await f.text());
-      const merge = !(await App.confirm(`백업(${esc(obj.exportedAt || '')}) 복원 방식을 선택하세요.<br><br><b>확인</b> = 현재 데이터를 지우고 백업으로 교체<br><b>취소</b> = 현재 데이터에 합치기`, '교체'));
+      const merge = obj.partial ? true : !(await App.confirm(`백업(${esc(obj.exportedAt || '')}) 복원 방식을 선택하세요.<br><br><b>확인</b> = 현재 데이터를 지우고 백업으로 교체<br><b>취소</b> = 현재 데이터에 합치기`, '교체'));
       await App.DB.importAll(obj, merge); App.toast('복원했습니다', 'ok'); App.route(); } catch (err) { App.toast('복원 실패: ' + err.message, 'err'); } e.target.value = ''; };
+  const clList = () => { const f = $('#cl-from').value, t = $('#cl-to').value; if (!f && !t) return []; return App.data.reports.filter(r => (!f || r.date >= f) && (!t || r.date <= t)).sort((a, b) => (a.date || '').localeCompare(b.date || '')); };
+  const clTag = () => `${$('#cl-from').value || '처음'}~${$('#cl-to').value || today()}`.replace(/-/g, '');
+  let clBacked = '';
+  const clInfo = () => { const l = clList(); const ph = l.reduce((a, r) => a + (r.photos || []).length, 0);
+    $('#cl-info').innerHTML = !$('#cl-from').value && !$('#cl-to').value ? '기간을 선택하세요' : `대상 성적서 <b>${l.length}건</b> · 사진 ${ph}장${clBacked === clTag() ? ' · <span style="color:var(--ok)">백업 완료</span>' : ''}`; };
+  ['cl-from', 'cl-to'].forEach(id => $('#' + id).addEventListener('input', clInfo)); clInfo();
+  const need = () => { const l = clList(); if (!l.length) { App.toast('선택한 기간에 성적서가 없습니다', 'err'); return null; } return l; };
+  $('#cl-xlsx').onclick = async () => { const l = need(); if (l && await App.Insp.exportXlsx(l, `KDF_검사데이터_${clTag()}.xlsx`)) { clBacked = clTag(); clInfo(); } };
+  $('#cl-pdf').onclick = () => { const l = need(); if (l) App.Insp.printReports(l.filter(r => r.status === 'done')); };
+  $('#cl-json').onclick = async () => { const l = need(); if (!l) return; const photos = []; for (const r of l) for (const p of r.photos || []) { const x = await App.DB.getPhoto(p.id); if (x) photos.push(x); }
+    App.download(`KDF_LVT_성적서백업_${clTag()}.json`, JSON.stringify({ app: 'KDF-LVT-Inspection', ver: 1, partial: true, range: clTag(), exportedAt: new Date().toISOString(), reports: l, photos }), 'application/json');
+    clBacked = clTag(); clInfo(); App.toast(`백업파일 저장 — 성적서 ${l.length}건 · 사진 ${photos.length}장`, 'ok'); };
+  $('#cl-del').onclick = async () => { const l = need(); if (!l) return;
+    const warn = clBacked === clTag() ? '' : '<br><br><b style="color:var(--ng)">이 기간은 아직 백업(엑셀 또는 백업파일)을 받지 않았습니다.</b>';
+    if (!await App.confirm(`<b>${$('#cl-from').value || '처음'} ~ ${$('#cl-to').value || '현재'}</b> 검사성적서 <b>${l.length}건</b>과 첨부 사진을 이 기기에서 삭제합니다. 되돌릴 수 없습니다.${warn}`, `${l.length}건 삭제`, true)) return;
+    const typed = await App.prompt('삭제 확인', `확인을 위해 <b>삭제</b> 라고 입력하세요`); if ((typed || '').trim() !== '삭제') { App.toast('취소했습니다'); return; }
+    let n = 0; for (const r of l) { for (const p of r.photos || []) await App.DB.delPhoto(p.id); await App.DB.del('reports', r.id); n++; }
+    App.toast(`성적서 ${n}건을 삭제했습니다`, 'ok'); App.route(); };
   $('#demo-add').onclick = async () => { await makeDemo(); App.toast('예시 데이터를 추가했습니다', 'ok'); App.route(); };
   $('#demo-del').onclick = async () => { for (const s of ['reports', 'masters', 'formulas']) for (const x of App.data[s].filter(x => x.demo)) await App.DB.del(s, x.id); App.toast('예시 데이터를 삭제했습니다', 'ok'); App.route(); };
 } };

@@ -63,7 +63,7 @@ function nextNo(date) {
 }
 const autoTol = (nom, dim) => Math.round(Math.min(nom * (dim === 'l' ? 0.0015 : 0.001), dim === 'l' ? 0.5 : 0.4) * 100) / 100;   // KDF: 길이 ≤0.15%(최대 0.5mm), 폭 ≤0.10%(최대 0.4mm)
 const reportsSorted = () => [...App.data.reports].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-App.Insp = { cells, P, ptLabel, sampleMeans, specOf, specText, judgeVal, judgeReport, numVals, specStr, resultPill, reportsSorted, items };
+App.Insp = { exportXlsx: (...a) => exportXlsx(...a), printReports: (...a) => printReports(...a), cells, P, ptLabel, sampleMeans, specOf, specText, judgeVal, judgeReport, numVals, specStr, resultPill, reportsSorted, items };
 
 /* ============================================================
    입력 화면
@@ -248,7 +248,7 @@ async function save(done) {
 const LF = { q: '', from: '', to: '', res: '', st: '', view: 'sum' };
 function renderList(view) {
   App.setHeader('검사성적서 목록', '저장된 성적서 데이터 관리',
-    `<button class="btn" id="b-csv">${icon('down')}<span class="lbl">엑셀(CSV)</span></button><button class="btn" id="b-plist">${icon('print')}<span class="lbl">목록 인쇄</span></button><a class="btn pri" href="#/inspect/new">${icon('plus')}<span class="lbl">새 성적서</span></a>`);
+    `<button class="btn" id="b-xlsx">${icon('down')}<span class="lbl">엑셀 다운로드</span></button><button class="btn" id="b-plist">${icon('print')}<span class="lbl">관리대장 PDF</span></button><button class="btn" id="b-pall">${icon('print')}<span class="lbl">성적서 일괄 PDF</span></button><a class="btn pri" href="#/inspect/new">${icon('plus')}<span class="lbl">새 성적서</span></a>`);
   view.innerHTML = `
   <div class="card"><div class="card-b" style="padding:12px 14px"><div class="filters">
     <input class="inp" id="f-q" placeholder="번호·거래처·제품·PTN·LOT·검사자" style="min-width:220px;flex:1" value="${esc(LF.q)}">
@@ -262,7 +262,8 @@ function renderList(view) {
   const upd = () => { LF.q = $('#f-q').value; LF.from = $('#f-from').value; LF.to = $('#f-to').value; LF.res = $('#f-res').value; LF.st = $('#f-st').value; drawList(); };
   ['f-q', 'f-from', 'f-to', 'f-res', 'f-st'].forEach(id => $('#' + id).addEventListener('input', upd));
   $('#f-view').onclick = e => { const v = e.target.dataset.v; if (v) { LF.view = v; drawList(); } };
-  $('#b-csv').onclick = () => exportCSV(filtered());
+  $('#b-xlsx').onclick = () => exportXlsx(filtered());
+  $('#b-pall').onclick = async () => { const l = filtered().filter(r => r.status === 'done'); if (!l.length) { App.toast('완료된 성적서가 없습니다', 'err'); return; } if (l.length > 60 && !await App.confirm(`${l.length}건을 한 번에 출력합니다. 기간을 나눠서 출력하면 더 빠릅니다. 계속할까요?`)) return; printReports(l); };
   $('#b-plist').onclick = () => printList(filtered());
   drawList();
 }
@@ -299,6 +300,29 @@ function exportCSV(list) {
   list.forEach(r => its.forEach(i => { const sp = specOf(i, r); cells(r, i).forEach((v, k) => { if (v === '' || v == null) return; const j = judgeVal(i, v, sp);
     rows.push([r.no, r.status === 'done' ? '완료' : '작성중', r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, r.emboss, r.thk, r.topT, r.widNom, r.widTol, r.lenNom, r.lenTol, i.name, i.grp, i.unit || '', Math.floor(k / P(i)) + 1, P(i) > 1 ? ptLabel(i, k % P(i)) : '', v, sp?.lsl ?? '', sp?.usl ?? '', j === true ? 'OK' : j === false ? 'NG' : '', r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '', r.prodMgr || '', r.inspector, r.reviewer, r.approver, r.rev || 0]); }); }));
   App.csv(`KDF_검사데이터_${today()}.csv`, rows); App.toast(`${rows.length - 1}행 내보내기 완료`, 'ok');
+}
+/* 엑셀 다운로드: ① 성적서 관리대장(요약) ② 항목별 평균 ③ 측정 데이터(시료·측정점별 전체) */
+async function exportXlsx(list, fname, quiet) {
+  if (!list.length) { App.toast('내보낼 성적서가 없습니다', 'err'); return false; }
+  if (!quiet) App.toast('엑셀 만드는 중…');
+  let wb; try { wb = await App.xlNew(); } catch (e) { App.toast(e.message, 'err'); return false; }
+  const its = items(), nums = its.filter(isNum);
+  const range = (() => { const d = list.map(r => r.date).filter(Boolean).sort(); return d.length ? `검사일 ${d[0]} ~ ${d[d.length - 1]}` : ''; })();
+  const sub = `총 ${list.length}건 · ${range}`;
+  const res = r => r.status !== 'done' ? '작성중' : r.result === 'pass' ? '합격' : r.result === 'fail' ? '불합격' : '';
+  App.xlTable(wb, '성적서 관리대장', '검사성적서 관리대장', sub,
+    ['No', '성적서 번호', '상태', '검사일', '주야', '거래처', '제품', 'PTN', 'PO / LOT', '호기', '엠보', '규격', '시료 수', '종합 판정', 'NG 항목', '생산담당자', '검사자', '검토', '승인', 'Rev', '비고', '사진(장)', '작성일시', '완료일시'],
+    list.map((r, k) => [k + 1, r.no, r.status === 'done' ? '완료' : '작성중', r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, r.emboss, specStr(r), r.n, res(r), (r.ngItems || []).map(id => its.find(i => i.id === id)?.name || id).join(', '), r.prodMgr || '', r.inspector, r.reviewer, r.approver, r.rev || 0, r.remark || '', (r.photos || []).length || '', r.createdAt || '', r.completedAt || '']), { freezeCols: 2 });
+  App.xlTable(wb, '항목별 평균', '항목별 평균 (X̄)', sub,
+    ['성적서 번호', '검사일', '거래처', 'PTN', '호기', '판정', ...nums.map(i => `${i.name}${i.unit ? ' (' + i.unit + ')' : ''}`)],
+    list.map(r => [r.no, r.date, r.client, r.ptn, r.machine, res(r), ...nums.map(i => { const v = numVals(r, i.id); return v.length ? +SPC.mean(v).toFixed((i.dec ?? 3) + 1) : ''; })]), { freezeCols: 1 });
+  const raw = []; list.forEach(r => its.forEach(i => { const sp = specOf(i, r); cells(r, i).forEach((v, k) => { if (v === '' || v == null) return; const j = judgeVal(i, v, sp);
+    raw.push([r.no, r.date, r.shift, r.client, r.product, r.ptn, r.lot, r.machine, i.grp || '', i.name, i.unit || '', Math.floor(k / P(i)) + 1, P(i) > 1 ? ptLabel(i, k % P(i)) : '', v, sp?.target ?? '', sp?.lsl ?? '', sp?.usl ?? '', j === true ? 'OK' : j === false ? 'NG' : '', res(r), r.inspector]); }); }));
+  App.xlTable(wb, '측정 데이터', '측정 데이터 (전체)', sub + ` · ${raw.length}행`,
+    ['성적서 번호', '검사일', '주야', '거래처', '제품', 'PTN', 'LOT', '호기', '그룹', '항목', '단위', '시료', '측정점', '측정값', '기준값', 'LSL', 'USL', '판정', '종합 판정', '검사자'], raw, { freezeCols: 1 });
+  await App.xlSave(wb, fname || `KDF_검사데이터_${today()}.xlsx`);
+  if (!quiet) App.toast(`엑셀 저장 완료 — 성적서 ${list.length}건 · 측정값 ${raw.length}개`, 'ok');
+  return true;
 }
 function printList(list) {
   const its = items();
