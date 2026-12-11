@@ -445,3 +445,38 @@ table.t tbody tr{transition:background .15s}
 .doc.compact .verdict-big{font-size:13px;padding:3px 0}
 .doc.compact .doc-foot{margin-top:8px;padding-top:4px;font-size:8px}
 @media print{ .side,.topbar,.bottomnav,#toasts,#tip,.actbar{display:none!important} }
+
+/* ---------- 마스터 샘플 관리대장 (QF-01) ---------- */
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1100px){ .g5{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:760px){ .g5{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px} }
+.ms-card .img{position:relative}
+.ms-flag{position:absolute;left:8px;top:8px;background:#fff2cc;color:#8a6100;border:1px solid #f0d27a;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:99px}
+.ms-no{position:absolute;right:8px;top:8px;background:rgba(18,30,58,.78);color:#fff;font-size:13px;font-weight:800;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ms-hero{background:linear-gradient(120deg,#eef3ff,#fff8ec);border:1px dashed #b9c6e6}
+.ms-warn{display:flex;gap:12px;align-items:center;background:#fff8e1;border:1px solid #f3d98a;color:#6b5000;border-radius:12px;padding:12px 14px;margin-bottom:16px;line-height:1.55}
+.ms-warn svg{flex:none;width:20px;height:20px;color:#c08a00}
+table.t td.unsure,.kv div.unsure{background:#fff2cc!important}
+table.t td.unsure{box-shadow:inset 0 0 0 1px #f0d27a}
+table.t td.alert{color:#c4162a;font-weight:650}
+.ms-t td{font-size:12.5px;padding:6px 10px}
+.ms-th{width:34px;height:42px;object-fit:cover;border-radius:5px;display:block}
+.uns-memo{display:block;font-size:11px;color:#8a6100;margin-top:3px;font-weight:500;line-height:1.4;white-space:normal}
+.uns-tag{background:#fff2cc;color:#8a6100;border-radius:6px;padding:0 5px;font-size:10px;font-weight:800;margin-left:3px}
+.field.unsure input,.field.unsure textarea{background:#fff8de;border-color:#f0d27a}
+.msec{margin-bottom:14px}
+.msec-h{font-size:11.5px;font-weight:800;color:var(--t2);letter-spacing:.02em;margin:0 0 8px;padding-left:8px;border-left:3px solid var(--blue2,#4865c0)}
+.ms-sib{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:inherit;font-size:13px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
+.chk input{width:16px;height:16px;accent-color:#4865c0}
+.imp-drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;border:2px dashed #b9c6e6;border-radius:14px;padding:26px 16px;cursor:pointer;background:#f7f9fe;transition:.15s}
+.imp-drop svg{width:30px;height:30px;color:#4865c0}
+.imp-drop.on,.imp-drop:hover{background:#eef3ff;border-color:#4865c0}
+.imp-busy{display:flex;gap:10px;align-items:center;padding:16px 4px;color:var(--t2)}
+.spin{width:18px;height:18px;border:2.5px solid #d6deef;border-top-color:#4865c0;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.imp-bar{height:8px;background:#e9edf4;border-radius:99px;overflow:hidden}
+.imp-bar i{display:block;height:100%;background:linear-gradient(90deg,#4865c0,#7c5cd6);transition:width .2s}
+.doc table.ledger{font-size:9px}
+.doc table.ledger td,.doc table.ledger th{padding:2.5px 3px}
+.doc td.uns{background:#fff2cc}

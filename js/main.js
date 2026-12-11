@@ -62,7 +62,7 @@ App.routes.dashboard = { nav: 'dashboard', render(view) {
     <div class="card span2" style="margin:0"><div class="card-h"><h3>최근 검사성적서</h3><div class="sp"></div><a class="btn sm" href="#/reports">전체 보기 →</a></div><div class="tw"><table class="t"><thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>제품 / PTN</th><th>판정</th><th>검사자</th></tr></thead><tbody>
       ${App.Insp.reportsSorted().slice(0, 8).map(r => `<tr class="click" onclick="location.hash='#/report/${r.id}'"><td><b>${esc(r.no)}</b></td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.product)} <span class="muted">${esc(r.ptn)}</span></td><td>${App.Insp.resultPill(r)}</td><td>${esc(r.inspector)}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card" style="margin:0"><div class="card-h"><h3>마스터 샘플 알림</h3></div><div class="card-b" style="padding:8px 14px">
-      ${msAlert.length ? msAlert.map(m => { const s = App.MS.status(m); return `<a href="#/masters/${m.id}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:inherit"><span><b>${esc(m.code)}</b><br><span class="muted" style="font-size:12px">${esc(m.product || '')} · 검토일 ${App.MS.reviewDate(m)}</span></span><span class="pill ${s.c}">${s.t}</span></a>`; }).join('') : '<div class="empty" style="padding:24px">알림 없음 👍</div>'}
+      ${msAlert.length ? msAlert.sort((a, b) => App.MS.reviewDate(a).localeCompare(App.MS.reviewDate(b))).slice(0, 8).map(m => { const s = App.MS.status(m); return `<a href="#/masters/${m.id}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:inherit"><span><b>${esc(m.code)}</b><br><span class="muted" style="font-size:12px">${esc([m.client, m.color || m.product].filter(Boolean).join(' · '))} · 검토일 ${App.MS.reviewDate(m)}</span></span><span class="pill ${s.c}">${s.t}</span></a>`; }).join('') + (msAlert.length > 8 ? `<a href="#/masters" class="muted" style="display:block;padding:9px 0;font-size:12.5px">외 ${msAlert.length - 8}개 더 보기 →</a>` : '') : '<div class="empty" style="padding:24px">알림 없음 👍</div>'}
     </div></div>
   </div>
   <div class="credit-foot"><span class="cf-mark">${App.markSVG('')}</span><div><b>KDF LVT Inspection System</b><br>설계 · 개발 총괄 <b class="cf-name">Donghyun Kim</b> — 현장의 데이터를 품질의 언어로 바꾼 사람</div></div>`;
@@ -104,7 +104,7 @@ App.routes.settings = { nav: 'settings', async render(view) {
     <div class="tw"><table class="t" id="it-t"></table></div>
     <div class="card-b" style="display:flex;justify-content:flex-end"><button class="btn pri" id="it-save">규격 저장</button></div></div>
   <div class="card"><div class="card-h"><h3>🏷️ 마스터 샘플 기준</h3></div><div class="card-b"><div class="fgrid">
-    <div class="field"><label>기본 교체주기 (개월)</label><input type="number" id="ms-c" value="${st.msCycle || 24}"></div><div class="field"><label>만료 임박 알림 (개월 전)</label><input type="number" id="ms-w" value="${st.msWarn || 3}"></div><div class="field"><label>색차 ΔE 한계</label><input type="number" step="0.1" id="ms-de" value="${st.msDE || 1.0}"></div>
+    <div class="field"><label>교체 검토 주기 (개월)</label><input type="number" id="ms-c" value="${st.msCycle || 12}"></div><div class="field"><label>관리대장 작성자</label><input id="ms-au" value="${esc(st.msAuthor || '김동현 부장')}"></div><div class="field"><label>만료 임박 알림 (개월 전)</label><input type="number" id="ms-w" value="${st.msWarn || 3}"></div><div class="field"><label>색차 ΔE 한계</label><input type="number" step="0.1" id="ms-de" value="${st.msDE || 1.0}"></div>
   </div><div class="btns" style="margin-top:12px"><button class="btn pri" id="ms-save">저장</button></div></div></div>`;
   // 항목 표
   let W = JSON.parse(JSON.stringify(its));
@@ -129,7 +129,7 @@ App.routes.settings = { nav: 'settings', async render(view) {
     if (!(await App.auth.check(a))) { App.toast('현재 비밀번호가 맞지 않습니다', 'err'); return; } if (b.length < 4) { App.toast('새 비밀번호는 4자 이상', 'err'); return; } if (b !== c) { App.toast('새 비밀번호 확인이 일치하지 않습니다', 'err'); return; }
     await App.auth.setPassword(b); App.toast('비밀번호를 변경했습니다', 'ok'); App.route(); };
   $('#lk-save').onclick = async () => { st.lockMin = Math.max(1, +$('#lockmin').value || 30); await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
-  $('#ms-save').onclick = async () => { st.msCycle = +$('#ms-c').value || 24; st.msWarn = +$('#ms-w').value || 3; st.msDE = +$('#ms-de').value || 1; await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
+  $('#ms-save').onclick = async () => { st.msCycle = +$('#ms-c').value || 12; st.msAuthor = $('#ms-au').value.trim(); st.msWarn = +$('#ms-w').value || 3; st.msDE = +$('#ms-de').value || 1; await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
   $('#bk-exp').onclick = async () => { const d = await App.DB.exportAll(); App.download(`KDF_LVT_백업_${today()}.json`, JSON.stringify(d), 'application/json'); App.toast('백업 파일을 저장했습니다', 'ok'); };
   $('#bk-imp').onclick = () => $('#bk-file').click();
   $('#bk-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const obj = JSON.parse(await f.text());

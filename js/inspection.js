@@ -85,7 +85,7 @@ function renderForm(view, params) {
   App.setHeader(editing ? '검사성적서 수정' : '새 검사성적서', editing ? R.no : '측정값을 입력하면 자동 판정됩니다',
     `<button class="btn" id="b-prev">${icon('print')}<span class="lbl">미리보기·인쇄</span></button>`);
   const f = (k, label, extra = '', type = 'text') => `<div class="field ${extra.includes('must') ? 'must' : ''}"><label>${label}</label><input data-k="${k}" type="${type}" value="${esc(R[k])}" ${extra.replace('must', '')}></div>`;
-  const msOpts = App.data.masters.map(m => `<option value="${m.id}" ${R.msId === m.id ? 'selected' : ''}>${esc(m.code)} · ${esc(m.product || '')} ${m.color ? '(' + esc(m.color) + ')' : ''}</option>`).join('');
+  const msOpts = App.data.masters.filter(m => !m.disposed && !m.replDate || m.id === R.msId).sort((a, b) => (a.code || '').localeCompare(b.code || '')).map(m => `<option value="${m.id}" ${R.msId === m.id ? 'selected' : ''}>${esc(App.MS.label(m))}${m.client ? ' · ' + esc(m.client) : ''}</option>`).join('');
   view.innerHTML = `
   ${editing && R.status === 'done' ? `<div class="banner warn">${icon('info')}<div>완료된 성적서를 수정하고 있습니다. 저장하면 개정 번호(Rev.${(R.rev || 0) + 1})가 올라가고 수정 일시가 기록됩니다.</div></div>` : ''}
   <div class="card"><div class="card-h"><h3>기본 정보</h3><span class="hint">${R.no ? esc(R.no) : '성적서 번호는 저장 시 자동 부여'}</span></div><div class="card-b">

@@ -115,7 +115,8 @@ const DB = App.DB = {
     idb = await idbOpen();
     for (const s of ['reports', 'masters', 'materials', 'formulas']) App.data[s] = await tx(s, 'readonly', st => st.getAll());
     const kv = await tx('kv', 'readonly', st => st.get('settings'));
-    App.data.settings = Object.assign({ items: DEFAULT_ITEMS, itemsVer: App.ITEMS_VER, pwHash: null, lockMin: 30, msCycle: 24, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
+    App.data.settings = Object.assign({ items: DEFAULT_ITEMS, itemsVer: App.ITEMS_VER, pwHash: null, lockMin: 30, msCycle: 12, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
+    if (!App.data.settings.msQF01) { if (+App.data.settings.msCycle === 24) App.data.settings.msCycle = 12; App.data.settings.msQF01 = true; } /* QF-01 관리대장 기준: 교체 검토 주기 12개월 */
     const ver = App.data.settings.itemsVer || 1;
     if (ver < 2) App.data.settings.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
     if (ver < 3) {   // 가열치수변화는 절대값(|%|)으로 판정·분석 — 항목 정의와 저장된 값 모두 변환
