@@ -83,14 +83,14 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   { id: 'wl', grp: '치수 Size', name: '마모층 Wear Layer', method: 'Nominal +0.13 / −0.0', unit: 'mm', mode: 'nom', nomKey: 'topT', tolP: 0.13, tolM: 0, dec: 3 },
   { id: 'sg', grp: '물성', name: '비중 Specific Gravity', method: '-', unit: 'g/cm³', mode: 'fixed', lsl: null, usl: null, dec: 3 },
   { id: 'gl', grp: '물성', name: '광택도 Surface Gloss', method: 'Gloss meter', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
-  { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', lsl: -0.15, usl: 0.15, dec: 3 },
-  { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', lsl: -0.15, usl: 0.15, dec: 3 },
+  { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
+  { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
   { id: 'cu1', grp: '치수안정성', name: 'Curl (가열 전 재조정 후)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
   { id: 'cu2', grp: '치수안정성', name: 'Curl (가열 후 24hr 재조정)', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
   { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
 ];
-App.ITEMS_VER = 2;
+App.ITEMS_VER = 3;
 App.DEFAULT_ITEMS = DEFAULT_ITEMS;
 
 /* ---------- 저장소: IndexedDB (사진 포함, 브라우저 저장) ---------- */
@@ -116,7 +116,13 @@ const DB = App.DB = {
     for (const s of ['reports', 'masters', 'materials', 'formulas']) App.data[s] = await tx(s, 'readonly', st => st.getAll());
     const kv = await tx('kv', 'readonly', st => st.get('settings'));
     App.data.settings = Object.assign({ items: DEFAULT_ITEMS, itemsVer: App.ITEMS_VER, pwHash: null, lockMin: 30, msCycle: 24, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
-    if ((App.data.settings.itemsVer || 1) < App.ITEMS_VER) { App.data.settings.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS)); App.data.settings.itemsVer = App.ITEMS_VER; await this.saveSettings(); }
+    const ver = App.data.settings.itemsVer || 1;
+    if (ver < 2) App.data.settings.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+    if (ver < 3) {   // 가열치수변화는 절대값(|%|)으로 판정·분석 — 항목 정의와 저장된 값 모두 변환
+      App.data.settings.items = App.data.settings.items.map(it => ['dcl', 'dcw'].includes(it.id) ? { ...it, abs: true, lsl: null, usl: it.usl ?? 0.15 } : it);
+      for (const r of App.data.reports) { let ch = false; ['dcl', 'dcw'].forEach(id => { if (r.vals && Array.isArray(r.vals[id])) r.vals[id] = r.vals[id].map(v => { if (v === '' || v == null || isNaN(+v) || +v >= 0) return v; ch = true; return String(Math.abs(+v)); }); }); if (ch) await tx('reports', 'readwrite', st => st.put(r)); }
+    }
+    if (ver < App.ITEMS_VER) { App.data.settings.itemsVer = App.ITEMS_VER; await this.saveSettings(); }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
   async put(store, obj) {

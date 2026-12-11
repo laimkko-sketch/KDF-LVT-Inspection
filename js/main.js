@@ -159,7 +159,7 @@ async function makeDemo() {
     r.vals.thk = mk(sp.thk + 0.05 + drift + (k % 2 ? 0.01 : 0), 0.025, 2, 3); r.vals.len = mk(sp.lenNom + 0.3, 0.09, 2, 3); r.vals.wid = mk(sp.widNom - 0.08, 0.04, 2, 3);
     r.vals.sq = mk(0.05, 0.025, 2, 4).map(v => Math.abs(v).toFixed(2)); r.vals.wl = mk(sp.topT + 0.006, 0.0025, 3);
     r.vals.sg = [(1.66 + rnd() * 0.03).toFixed(3), '', '']; r.vals.gl = mk(3.2, 0.15, 1);
-    r.vals.dcl = mk(-0.12, 0.012, 3); r.vals.dcw = mk(-0.066, 0.01, 3); r.vals.cu1 = mk(0.12, 0.05, 2); r.vals.cu2 = mk(0.26, 0.12, 2);
+    r.vals.dcl = mk(0.12, 0.012, 3).map(v => String(Math.abs(v))); r.vals.dcw = mk(0.066, 0.01, 3).map(v => String(Math.abs(v))); r.vals.cu1 = mk(0.12, 0.05, 2); r.vals.cu2 = mk(0.26, 0.12, 2);
     r.vals.ri1 = [(11.5 + rnd() * 1.5).toFixed(2), '', '']; r.vals.ri24 = [(6.6 + rnd() * 1.1).toFixed(2), '', ''];
     const yy = r.date.replace(/-/g, '').slice(2); r.no = `KDF-IR-${yy}-D${String(k).padStart(2, '0')}`;
     Object.assign(r, App.Insp.judgeReport(r)); await App.DB.put('reports', r);
@@ -181,7 +181,7 @@ async function addKdfSample(force) {
       len: ['1219.59', '1219.55', '1219.58', '1219.53', '1219.53', '1219.55', '1219.58', '1219.54', '1219.46'],
       wid: ['177.79', '177.77', '177.76', '177.71', '177.67', '177.69', '177.70', '177.75', '177.71'],
       sq: Array(12).fill('0.04'), wl: ['0.152', '0.152', '0.155'], sg: ['1.672', '', ''], gl: ['3.1', '3.3', '3.2'],
-      dcl: ['-0.125', '-0.123', '-0.120'], dcw: ['-0.071', '-0.064', '-0.066'], cu1: ['0.12', '0.09', '0.15'], cu2: ['0.23', '0.28', '0.25'], ri1: ['12.15', '', ''], ri24: ['7.01', '', ''] },
+      dcl: ['0.125', '0.123', '0.120'], dcw: ['0.071', '0.064', '0.066'], cu1: ['0.12', '0.09', '0.15'], cu2: ['0.23', '0.28', '0.25'], ri1: ['12.15', '', ''], ri24: ['7.01', '', ''] },
     photos, inspector: 'D Y. Chae', reviewer: '', approver: '', rev: 0,
     remark: 'Metroflor 0.15/2T 7" x 48" (Roll Type) Mocha Ember C2358112D\n1st line at Boryeong factory\n※ 원본 양식 KDF-F-301-F01 / 2015 (Rev.1) 을 옮겨 입력한 예시 성적서입니다. 원본상 폭 규격은 177.30~178.30mm(±0.5)로 기재되어 그대로 적용했습니다.',
     createdAt: '2026-12-03 09:00', updatedAt: nowStr(), completedAt: '2026-12-03 09:00' };

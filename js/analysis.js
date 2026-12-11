@@ -62,7 +62,7 @@ function render(view) {
     <div class="card"><div class="card-h"><h3>정규확률도 (Q-Q)</h3><span class="hint" id="qq-hint"></span></div><div class="card-b"><div id="ch-qq"></div></div></div>
   </div>
   <div class="grid g2" style="margin-bottom:18px">
-    <div class="card"><div class="card-h"><h3>그룹별 분포 비교</h3><div class="sp"></div><div class="seg" id="a-grp"><button data-v="machine">호기</button><button data-v="shift">주야</button><button data-v="client">거래처</button><button data-v="month">월</button><button data-v="inspector">검사자</button></div></div><div class="card-b"><div id="ch-box"></div></div></div>
+    <div class="card"><div class="card-h"><h3>그룹별 분포 비교</h3><div class="sp"></div><div class="seg" id="a-grp"><button data-v="machine">호기</button><button data-v="shift">주야</button><button data-v="client">거래처</button><button data-v="month">월</button><button data-v="inspector">검사자</button><button data-v="prodMgr">생산담당</button></div></div><div class="card-b"><div id="ch-box"></div></div></div>
     <div class="card"><div class="card-h"><h3>상관 분석</h3><div class="sp"></div>
       <select class="inp" id="a-sx" style="width:auto;padding:5px 8px">${nums.map(i => `<option value="${i.id}" ${S.sx === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select><span class="muted">vs</span>
       <select class="inp" id="a-sy" style="width:auto;padding:5px 8px">${nums.map(i => `<option value="${i.id}" ${S.sy === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></div>
