@@ -130,23 +130,34 @@ const DB = App.DB = {
     const list = App.data[store];
     const i = list.findIndex(x => x.id === obj.id);
     if (i >= 0) list[i] = obj; else list.push(obj);
-    await tx(store, 'readwrite', st => st.put(obj));
+    await tx(store, 'readwrite', st => st.put(obj)); DB.changed(store, obj.id);
   },
   async del(store, id) {
     App.data[store] = App.data[store].filter(x => x.id !== id);
-    await tx(store, 'readwrite', st => st.delete(id));
+    await tx(store, 'readwrite', st => st.delete(id)); DB.changed(store, id);
+  },
+  /* 클라우드 동기화용: 변경 알림 + 알림 없이 기기 안에만 쓰기 */
+  changed(store, id) { if (App.DB.onChange) try { App.DB.onChange(store, id); } catch (e) { console.warn(e); } },
+  local: {
+    get: (store, id) => tx(store, 'readonly', st => st.get(id)),
+    all: store => tx(store, 'readonly', st => st.getAll()),
+    keys: store => tx(store, 'readonly', st => st.getAllKeys()),
+    put: (store, obj) => tx(store, 'readwrite', st => st.put(obj)),
+    del: (store, id) => tx(store, 'readwrite', st => st.delete(id)),
   },
   async getKV(id) { const x = await tx('kv', 'readonly', st => st.get(id)); return x ? x.value : null; },
-  async setKV(id, value) { await tx('kv', 'readwrite', st => st.put({ id, value })); },
-  async saveSettings() { await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings })); },
+  async setKV(id, value) { await tx('kv', 'readwrite', st => st.put({ id, value })); DB.changed('kv', id); },
+  async saveSettings() { await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings })); DB.changed('kv', 'settings'); },
   /* 사진: {id, full(dataURL), thumb(dataURL), name, w, h, bytes, at} */
   photoCache: new Map(),
-  async putPhoto(p) { this.photoCache.set(p.id, p); await tx('photos', 'readwrite', st => st.put(p)); },
+  async putPhoto(p) { this.photoCache.set(p.id, p); await tx('photos', 'readwrite', st => st.put(p)); DB.changed('photos', p.id); },
   async getPhoto(id) {
     if (this.photoCache.has(id)) return this.photoCache.get(id);
-    const p = await tx('photos', 'readonly', st => st.get(id)); if (p) this.photoCache.set(id, p); return p;
+    let p = await tx('photos', 'readonly', st => st.get(id));
+    if (!p && App.Cloud && App.Cloud.fetchPhoto) p = await App.Cloud.fetchPhoto(id);   // 다른 기기에서 올린 사진은 필요할 때 내려받음
+    if (p) this.photoCache.set(id, p); return p;
   },
-  async delPhoto(id) { this.photoCache.delete(id); await tx('photos', 'readwrite', st => st.delete(id)); },
+  async delPhoto(id) { this.photoCache.delete(id); await tx('photos', 'readwrite', st => st.delete(id)); DB.changed('photos', id); },
   async exportAll() {
     const out = { app: 'KDF-LVT-Inspection', ver: 1, exportedAt: new Date().toISOString() };
     for (const s of STORES) out[s] = await tx(s, 'readonly', st => st.getAll());
@@ -157,6 +168,7 @@ const DB = App.DB = {
     for (const s of STORES) {
       if (!Array.isArray(obj[s])) continue;
       await tx(s, 'readwrite', st => { if (!merge) st.clear(); obj[s].forEach(x => st.put(x)); });
+      obj[s].forEach(x => DB.changed(s, x.id));
     }
     this.photoCache.clear();
     await this.init();
@@ -200,6 +212,8 @@ async function sha256(s) {
   let h = 5381; for (const ch of s) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; return 'x' + (h >>> 0).toString(16);
 }
 App.sha256 = sha256;
+/* 같은 내용이면 어느 기기에서 만들어도 같은 id (클라우드에서 중복 방지) */
+App.hid = (prefix, s) => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return prefix + (h >>> 0).toString(36) + String(s).length.toString(36); };
 const SALT = 'KDF-LVT::';
 App.auth = {
   async check(pw) {
