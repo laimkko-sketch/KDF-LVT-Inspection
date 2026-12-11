@@ -278,7 +278,7 @@ App.docHTML = function ({ title, sub = '', no = '', body, wm = true }) {
     ${body}
     <div class="doc-foot">
       <div><b>본 문서는 KDF 지적자산입니다.</b> 무단 복제·배포·외부 반출을 금지하며, 위반 시 법적 책임이 따릅니다.<br>KDF Intellectual Property — Confidential. Unauthorized copying or distribution is prohibited.</div>
-      <div style="text-align:right;white-space:nowrap">출력일시 ${nowStr()}<br>KDF LVT Inspection System · Designed by 김동현</div>
+      <div style="text-align:right;white-space:nowrap">출력일시 ${nowStr()}<br>KDF LVT Inspection System · Designed by Donghyun Kim</div>
     </div></div>`;
 };
 App.print = function (docsHTML) {
@@ -329,15 +329,56 @@ App.countUp = function (root) {
     requestAnimationFrame(step);
   });
 };
-/* 로그인 직후 인트로 */
+/* 로그인 직후 인트로 — 파티클이 모여 로고가 되고, 빛이 터지며 KDF가 등장, 서명이 써진다 */
 App.playIntro = function () {
   return new Promise(res => {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return res();
     const d = document.createElement('div'); d.id = 'intro';
-    d.innerHTML = `<div class="im">${App.markSVG('')}</div><div class="iw">${'KDF'.split('').map((c, i) => `<span style="animation-delay:${.75 + i * .12}s">${c}</span>`).join('')}</div><div class="iu">UNIDECO</div><div class="it">LVT INSPECTION SYSTEM</div><div class="ic">a masterpiece by <b>김동현</b></div><div class="bar"><i></i></div>`;
+    d.innerHTML = `<canvas></canvas><div class="rays"></div>
+      <div class="stage"><div class="im">${App.markSVG('')}<span class="flash"></span><span class="wave"></span><span class="wave w2"></span></div>
+      <div class="iw">${'KDF'.split('').map((c, i) => `<span style="animation-delay:${2.0 + i * .13}s">${c}</span>`).join('')}</div>
+      <div class="iu">UNIDECO</div><div class="it">LVT INSPECTION SYSTEM</div>
+      <svg class="sig" viewBox="0 0 420 70"><defs><linearGradient id="sigg" x1="0" x2="1"><stop offset="0" stop-color="#9fb4f0"/><stop offset=".5" stop-color="#f7cf3a"/><stop offset="1" stop-color="#f08a4b"/></linearGradient></defs>
+        <text x="210" y="50" text-anchor="middle" class="sig-t">Donghyun Kim</text></svg>
+      <div class="sig-l">DESIGNED &amp; DIRECTED</div></div><div class="skip">화면을 누르면 건너뜁니다</div>`;
     document.body.appendChild(d);
-    let done = false; const end = () => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.remove(); }, 550); res(); };
-    d.onclick = end; setTimeout(end, 2500);
+    const cv = d.querySelector('canvas'), g = cv.getContext('2d'); const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = innerWidth, H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; g.scale(dpr, dpr);
+    const im = d.querySelector('.im'); const box = im.getBoundingClientRect();
+    let parts = [], stars = Array.from({ length: 140 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.3 + .2, p: Math.random() * 6 }));
+    // 로고를 오프스크린에 그려 점 샘플링
+    const img = new Image();
+    img.onload = () => {
+      const S = 120, oc = document.createElement('canvas'); oc.width = oc.height = S; const og = oc.getContext('2d'); og.drawImage(img, 0, 0, S, S);
+      const px = og.getImageData(0, 0, S, S).data;
+      for (let y = 0; y < S; y += 3) for (let x = 0; x < S; x += 3) { const k = (y * S + x) * 4; if (px[k + 3] > 120) {
+        const ang = Math.random() * Math.PI * 2, rad = Math.max(W, H) * (.45 + Math.random() * .5);
+        parts.push({ tx: box.left + x / S * box.width, ty: box.top + y / S * box.height, sx: W / 2 + Math.cos(ang) * rad, sy: H / 2 + Math.sin(ang) * rad,
+          c: `rgb(${px[k]},${px[k + 1]},${px[k + 2]})`, dl: Math.random() * .45, sp: (Math.random() - .5) * 2.2, r: Math.random() * 1.6 + 1 }); } }
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(App.markSVG('').replace('<svg class=""', '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"'));
+    const t0 = performance.now(); let raf;
+    const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const frame = now => {
+      const t = (now - t0) / 1000; g.clearRect(0, 0, W, H);
+      stars.forEach(s => { g.globalAlpha = .25 + .35 * Math.sin(t * 2 + s.p); g.fillStyle = '#cfe0ff'; g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill(); });
+      g.globalCompositeOperation = 'lighter';
+      const fade = t < 1.75 ? 1 : Math.max(0, 1 - (t - 1.75) / .45);
+      if (fade > 0) parts.forEach(p => {
+        const k = Math.min(1, Math.max(0, (t - .1 - p.dl) / 1.25)), e = ease(k);
+        const sw = (1 - e) * p.sp * 2.4; const cx = W / 2, cy = H / 2;
+        let x = p.sx + (p.tx - p.sx) * e, y = p.sy + (p.ty - p.sy) * e;
+        const dx = x - cx, dy = y - cy; x = cx + dx * Math.cos(sw) - dy * Math.sin(sw); y = cy + dx * Math.sin(sw) + dy * Math.cos(sw);
+        g.globalAlpha = fade * (.25 + .75 * Math.min(1, k * 3)); g.fillStyle = p.c;
+        g.beginPath(); g.arc(x, y, p.r * (1 + (1 - e) * 1.5), 0, 7); g.fill();
+        if (k < 1) { g.globalAlpha = fade * .18; g.beginPath(); g.arc(x, y, p.r * 4, 0, 7); g.fill(); }
+      });
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+      if (t < 6) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    let done = false; const end = () => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { cancelAnimationFrame(raf); d.remove(); }, 800); res(); };
+    d.onclick = end; setTimeout(end, 4700);
   });
 };
 })();

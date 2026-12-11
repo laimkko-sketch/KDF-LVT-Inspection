@@ -65,7 +65,7 @@ App.routes.dashboard = { nav: 'dashboard', render(view) {
       ${msAlert.length ? msAlert.map(m => { const s = App.MS.status(m); return `<a href="#/masters/${m.id}" style="display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line2);text-decoration:none;color:inherit"><span><b>${esc(m.code)}</b><br><span class="muted" style="font-size:12px">${esc(m.product || '')} · 검토일 ${App.MS.reviewDate(m)}</span></span><span class="pill ${s.c}">${s.t}</span></a>`; }).join('') : '<div class="empty" style="padding:24px">알림 없음 👍</div>'}
     </div></div>
   </div>
-  <div class="credit-foot"><span class="cf-mark">${App.markSVG('')}</span><div><b>KDF LVT Inspection System</b><br>설계 · 개발 총괄 <b class="cf-name">김동현</b> — 현장의 데이터를 품질의 언어로 바꾼 사람</div></div>`;
+  <div class="credit-foot"><span class="cf-mark">${App.markSVG('')}</span><div><b>KDF LVT Inspection System</b><br>설계 · 개발 총괄 <b class="cf-name">Donghyun Kim</b> — 현장의 데이터를 품질의 언어로 바꾼 사람</div></div>`;
   Charts.disconnectAll();
   Charts.mount($('#sp1'), Charts.spark, { values: dayCnt });
   const months = [...new Set(done.map(r => r.date.slice(0, 7)))].sort().slice(-12);
