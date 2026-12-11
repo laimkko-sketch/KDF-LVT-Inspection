@@ -40,7 +40,14 @@ const FIELDS = [
 const FK = Object.fromEntries(FIELDS.map(f => [f.k, f]));
 const REASONS = ['기간만료', '파손', '분실', '변색', '오염', '기타'];
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
-const cycleOf = m => +(m.cycle || st().msCycle || 12);
+/* 교체 검토 주기: 샘플별 지정값 → 거래처별 주기(설정) → 기본 주기(그 외 거래처) */
+const ckey = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+function clientCycle(client) {
+  const map = st().msCycleByClient || {}; const k = ckey(client);
+  for (const [c, v] of Object.entries(map)) if (ckey(c) === k && +v > 0) return +v;
+  return +(st().msCycle || 24);
+}
+const cycleOf = m => +(m.cycle) > 0 ? +m.cycle : clientCycle(m.client);
 const warnOf = () => +(st().msWarn || 3);
 
 function reviewDate(m) { return isDate(m.estDate) ? addMonths(m.estDate, cycleOf(m)) : ''; }
@@ -65,7 +72,7 @@ function status(m) {
 const needCheck = m => !!((m.unsure && Object.keys(m.unsure).length) || m.noteAlert);
 const label = m => [m.code, m.color, m.paper].filter(Boolean).join(' · ');
 const STATES = ['정상', '만료 임박', '교체검토 필요', '교체 진행중', '교체완료', '출고중', '폐기'];
-App.MS = { status, reviewDate, label, FIELDS };
+App.MS = { status, reviewDate, label, FIELDS, clientCycle };
 
 const F = { q: '', s: '', c: '', view: 'card' };
 const clients = () => [...new Set(App.data.masters.map(m => m.client).filter(Boolean))].sort();
@@ -136,7 +143,7 @@ function nextCode(client) {
 }
 function edit(m) {
   const isNew = !m;
-  m = m ? JSON.parse(JSON.stringify(m)) : { id: uid(), code: '', client: F.c || '', estDate: today(), cycle: st().msCycle || 12, photos: [], lends: [], checks: [] };
+  m = m ? JSON.parse(JSON.stringify(m)) : { id: uid(), code: '', client: F.c || '', estDate: today(), cycle: '', photos: [], lends: [], checks: [] };
   if (isNew) m.code = nextCode(m.client);
   const u = m.unsure || {};
   const fld = (k, ex = '') => { const f = FK[k]; const t = f.date === 1 ? 'date' : 'text';
@@ -146,7 +153,7 @@ function edit(m) {
     ${sec('식별', fld('code') + fld('group') + fld('sampleNo') + fld('client', 'list="dl-client"'))}
     ${sec('규격 · 인쇄지 · 엠보', fld('spec') + fld('specMark') + fld('paper') + fld('patName') + fld('uvA') + fld('uvB') + fld('emboss') + fld('color') + fld('extra'))}
     ${sec('고객 협의 · 승인', fld('custNo') + fld('sku') + fld('po') + fld('estDate') + fld('sign') + fld('signDate'))}
-    ${sec('보관 · 교체주기', `${fld('location')}${fld('manager')}<div class="field"><label>교체 검토 주기 (개월)</label><input data-k="cycle" type="number" value="${esc(m.cycle ?? '')}"></div>${fld('srcPhoto')}`)}
+    ${sec('보관 · 교체주기', `${fld('location')}${fld('manager')}<div class="field"><label>교체 검토 주기 (개월)</label><input data-k="cycle" type="number" value="${esc(m.cycle ?? '')}" placeholder="거래처 기준 ${clientCycle(m.client)}개월"><small class="muted" style="font-size:11px">비우면 거래처 기준 주기 적용</small></div>${fld('srcPhoto')}`)}
     ${sec('교체 이력 <span class="muted" style="font-weight:500">— 교체 사유만 입력하면 「교체 진행중」, 교체일까지 입력하면 「교체완료」</span>', `${fld('replDate')}<div class="field"><label>교체 사유</label><select data-k="replReason"><option value=""></option>${REASONS.map(r => `<option ${m.replReason === r ? 'selected' : ''}>${r}</option>`).join('')}${m.replReason && !REASONS.includes(m.replReason) ? `<option selected>${esc(m.replReason)}</option>` : ''}</select></div><div class="field fspan2"><label>교체 상세내용</label><input data-k="replDetail" value="${esc(m.replDetail || '')}"></div>`)}
     <div class="field ${u.note ? 'unsure' : ''}" style="margin-top:10px"><label>비고 ${m.noteAlert ? '<span class="pill ng" style="margin-left:4px">교체 여부 확인</span>' : ''}</label><textarea data-k="note">${esc(m.note || '')}</textarea></div>
     ${m.noteAlert ? `<label class="chk" style="margin-top:6px"><input type="checkbox" id="na-clear"> 교체 여부 확인 완료 (빨간 비고 해제)</label>` : ''}
@@ -287,11 +294,11 @@ function parseWorkbook(wb) {
         rec[k] = v; const nt = noteText(c.note).trim(); if (isYellow(c)) unsure[k] = nt || '손글씨 판독 불확실'; else if (nt) unsure[k] = nt;
         if (k === 'note' && v && isRed(c)) alert = true; }
       if (!rec.code) continue;
-      rec.unsure = unsure; rec.noteAlert = alert; if (cycle) rec.cycle = cycle;
+      rec.unsure = unsure; rec.noteAlert = alert;
       rec.__img = big.has(rec.code) ? big.get(rec.code) : (small.has(r) ? small.get(r) : null);
       rows.push(rec);
     }
-    if (rows.length) sheets.push({ name: ws.name, rows, cycle, warn });
+    if (rows.length) { const cnt = {}; rows.forEach(x => { if (x.client) cnt[x.client] = (cnt[x.client] || 0) + 1; }); const client = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; sheets.push({ name: ws.name, rows, cycle, warn, client }); }
   });
   return sheets;
 }
@@ -316,14 +323,14 @@ function importDialog() {
     const rowsH = parsed.map(s => { const add = s.rows.filter(r => !byCode.has(r.code)).length, img = s.rows.filter(r => r.__img != null).length, uns = s.rows.filter(r => Object.keys(r.unsure).length || r.noteAlert).length;
       tot.n += s.rows.length; tot.add += add; tot.img += img; tot.uns += uns;
       return `<tr><td><b>${esc(s.name)}</b></td><td class="num">${s.rows.length}</td><td class="num">${add}</td><td class="num">${s.rows.length - add}</td><td class="num">${img}</td><td class="num">${uns}</td><td class="num">${s.cycle ? s.cycle + '개월' : '—'}</td></tr>`; }).join('');
-    const cyc = parsed.find(s => s.cycle)?.cycle, warn = parsed.find(s => s.warn)?.warn;
+    const cycTxt = parsed.filter(s => s.cycle && s.client).map(s => `${esc(s.client)} <b>${s.cycle}개월</b>`).join(', '), warn = parsed.find(s => s.warn)?.warn;
     prev.innerHTML = `<div class="msec-h" style="margin-top:14px">${esc(file.name)}</div>
       <div class="tw"><table class="t"><thead><tr><th>시트</th><th class="num">샘플</th><th class="num">신규</th><th class="num">갱신</th><th class="num">사진</th><th class="num">확인 필요</th><th class="num">교체주기</th></tr></thead><tbody>${rowsH}
       <tr style="font-weight:800"><td>합계</td><td class="num">${tot.n}</td><td class="num">${tot.add}</td><td class="num">${tot.n - tot.add}</td><td class="num">${tot.img}</td><td class="num">${tot.uns}</td><td></td></tr></tbody></table></div>
       <div style="display:grid;gap:8px;margin-top:12px">
         <label class="chk"><input type="checkbox" id="o-ph" checked> 샘플 사진 함께 가져오기 <span class="muted">(사진이 없는 샘플에만 추가)</span></label>
         <label class="chk"><input type="checkbox" id="o-upd" checked> 이미 있는 관리번호는 엑셀 내용으로 갱신 <span class="muted">(출납·점검 기록과 사진은 유지)</span></label>
-        ${cyc ? `<label class="chk"><input type="checkbox" id="o-set" checked> 대장 설정값 적용: 교체 검토 주기 <b>${cyc}개월</b>${warn ? `, 사전 알림 <b>${warn}개월</b>` : ''}</label>` : ''}
+        ${cycTxt ? `<label class="chk"><input type="checkbox" id="o-set" checked> 대장 설정값을 거래처별 교체 주기로 적용: ${cycTxt}${warn ? ` · 사전 알림 <b>${warn}개월</b>` : ''}</label>` : ''}
       </div><div id="imp-pg" style="margin-top:12px"></div>`;
     go.disabled = false;
   }
@@ -335,11 +342,11 @@ function importDialog() {
     const bar = () => { pg.innerHTML = `<div class="imp-bar"><i style="width:${(done / all.length * 100).toFixed(1)}%"></i></div><div class="muted" style="font-size:12px;margin-top:4px">${done} / ${all.length} 처리 중… 사진 ${ph}장</div>`; };
     bar();
     try {
-      if (setC) { const c = parsed.find(s => s.cycle)?.cycle, w = parsed.find(s => s.warn)?.warn; if (c) st().msCycle = c; if (w) st().msWarn = w; await App.DB.saveSettings(); }
+      if (setC) { const map = st().msCycleByClient = st().msCycleByClient || {}; parsed.forEach(s => { if (s.cycle && s.client) { const k = Object.keys(map).find(c => ckey(c) === ckey(s.client)) || s.client; map[k] = s.cycle; } }); const w = parsed.find(s => s.warn)?.warn; if (w) st().msWarn = w; await App.DB.saveSettings(); }
       for (const r of all) {
         const ex = byCode.get(r.code); const img = r.__img; delete r.__img;
         let m;
-        if (ex) { if (!upd) { skip++; done++; continue; } m = Object.assign({}, ex); FIELDS.forEach(f => { m[f.k] = r[f.k] ?? ''; }); m.unsure = r.unsure; m.noteAlert = r.noteAlert; if (r.cycle) m.cycle = r.cycle; up++; }
+        if (ex) { if (!upd) { skip++; done++; continue; } m = Object.assign({}, ex); FIELDS.forEach(f => { m[f.k] = r[f.k] ?? ''; }); m.unsure = r.unsure; m.noteAlert = r.noteAlert; up++; }
         else { m = Object.assign({ id: uid(), photos: [], lends: [], checks: [], createdAt: nowStr() }, r); add++; }
         m.source = 'xlsx'; m.updatedAt = nowStr();
         if (withPh && img != null && !(m.photos || []).length) {
@@ -361,7 +368,7 @@ async function exportXlsx() {
   App.toast('엑셀 만드는 중…');
   let X; try { X = await loadExcel(); } catch (e) { App.toast(e.message, 'err'); return; }
   const wb = new X.Workbook(); wb.creator = 'KDF LVT Inspection'; wb.created = new Date();
-  const cyc = +(st().msCycle || 12), warn = warnOf();
+  const warn = warnOf();
   const NAVY = 'FF1F2F57', GRAY = 'FFF2F2F2', BAND = 'FFEEF3FA', YEL = 'FFFFF2CC';
   const thin = { style: 'thin', color: { argb: 'FFB8C2D3' } }; const box = { top: thin, left: thin, bottom: thin, right: thin };
   const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
@@ -377,7 +384,7 @@ async function exportXlsx() {
     const lab = (a, v) => { ws.getCell(a).value = v; ws.getCell(a).font = { bold: true, size: 9, color: { argb: 'FF5A6782' } }; };
     lab('B2', '작성자'); ws.getCell('C2').value = st().msAuthor || '김동현 부장';
     lab('D2', '기준일(오늘)'); ws.getCell('F2').value = { formula: 'TODAY()', result: new Date(today() + 'T00:00:00Z') }; ws.getCell('F2').numFmt = 'yyyy-mm-dd';
-    lab('H2', '교체 검토 주기(개월)'); ws.getCell('J2').value = cyc; lab('K2', '사전 알림(개월)'); ws.getCell('M2').value = warn; lab('N2', '거래처'); ws.getCell('O2').value = client;
+    lab('H2', '교체 검토 주기(개월)'); const cyc = clientCycle(client); ws.getCell('J2').value = cyc; lab('K2', '사전 알림(개월)'); ws.getCell('M2').value = warn; lab('N2', '거래처'); ws.getCell('O2').value = client;
     ['J2', 'M2'].forEach(a => { ws.getCell(a).fill = fill(YEL); ws.getCell(a).font = { bold: true }; ws.getCell(a).alignment = { horizontal: 'center' }; });
     lab('B3', '상태 범례'); [['C3', '정상', 'FFE3F4E8'], ['D3', '만료 임박', 'FFFFF3DC'], ['E3', '교체검토 필요', 'FFFDE4E7'], ['F3', '교체 진행중', 'FFEFE9FC'], ['G3', '교체완료', 'FFE8EDFB']].forEach(([a, t, c]) => { const x = ws.getCell(a); x.value = t; x.fill = fill(c); x.font = { size: 9, bold: true }; x.alignment = { horizontal: 'center' }; });
     ws.getCell('H3').value = '노란 칸 = 손글씨 판독 불확실(메모 확인) · 빨간 비고 = 교체 여부 확인 · 회색 칸 = 자동 계산(수식, 수정 금지)'; ws.getCell('H3').font = { size: 9, color: { argb: 'FF5A6782' } };
@@ -397,7 +404,7 @@ async function exportXlsx() {
       set('A', { formula: `IF(AND(G${r}="",T${r}=""),"",ROW()-5)`, result: r - 5 });
       set('F', { formula: `IF(D${r}="","",COUNTIF($D$6:$D$505,D${r})&"매")`, result: m.group ? gcount[m.group] + '매' : '' });
       set('W', { formula: `IF(T${r}="","",DATEDIF(T${r},IF(AB${r}<>"",AB${r},$F$2),"m"))`, result: el === '' ? '' : el });
-      set('X', { formula: `IF(T${r}="","",EDATE(T${r},$J$2))`, result: rv ? new Date(rv + 'T00:00:00Z') : '' }).numFmt = 'yyyy-mm-dd';
+      set('X', { formula: `IF(T${r}="","",EDATE(T${r},${cycleOf(m) !== cyc ? cycleOf(m) : '$J$2'}))`, result: rv ? new Date(rv + 'T00:00:00Z') : '' }).numFmt = 'yyyy-mm-dd';
       set('Y', { formula: `IF(T${r}="","",IF(AB${r}<>"","교체완료",IF(AC${r}<>"","교체 진행중",IF($F$2>=X${r},"교체검토 필요",IF($F$2>=EDATE(X${r},-$M$2),"만료 임박","정상")))))`, result: ['폐기', '출고중'].includes(s.t) ? '정상' : s.t });
       COLS.forEach(([c]) => { const x = ws.getCell(c + r); x.border = box; x.alignment = { vertical: 'middle', horizontal: ['AD', 'AE', 'N'].includes(c) ? 'left' : 'center', wrapText: true }; x.font = { size: 9.5, bold: c === 'B' };
         if (['A', 'F', 'W', 'X', 'Y'].includes(c)) x.fill = fill(GRAY); else if (band && ['D', 'E', 'J', 'O'].includes(c)) x.fill = fill(BAND); });
@@ -428,7 +435,7 @@ function printLedger(client) {
       const body = `<table class="ledger"><thead><tr><th>No</th><th>관리번호</th><th>그룹</th><th>번호</th><th>규격(샘플 표기)</th><th>인쇄지</th><th>구분 A</th><th>구분 B</th><th>칼라코드명</th><th>추가</th><th>제정일</th><th>서명일</th><th>교체 검토일</th><th>상태</th><th>보관위치</th></tr></thead><tbody>
         ${part.map((m, i) => { const u = m.unsure || {}; const y = k => u[k] ? ' class="uns"' : ''; const s = status(m);
           return `<tr><td>${p * PER + i + 1}</td><td${y('code')}><b>${esc(m.code)}</b></td><td${y('group')}>${esc(m.group || '')}</td><td${y('sampleNo')}>${esc(m.sampleNo || '')}</td><td${y('specMark')}>${esc(m.specMark || m.spec || '')}</td><td${y('paper')}>${esc(m.paper || '')}</td><td${y('uvA')}>${esc(m.uvA || '')}</td><td${y('uvB')}>${esc(m.uvB || '')}</td><td${y('color')} style="text-align:left">${esc(m.color || '')}</td><td>${esc(m.extra || '')}</td><td${y('estDate')}>${esc(m.estDate || '')}</td><td${y('signDate')}>${esc(m.signDate || '')}</td><td>${reviewDate(m)}</td><td class="${s.c === 'ng' ? 'ng' : ''}">${s.t}</td><td>${esc(m.location || '')}</td></tr>`; }).join('')}</tbody></table>
-        <div style="font-size:9px;color:#666;margin-top:5px">교체 검토 주기 ${st().msCycle || 12}개월 · 사전 알림 ${warnOf()}개월 · 음영 칸 = 손글씨 판독 불확실(실물 대조 필요)</div>`;
+        <div style="font-size:9px;color:#666;margin-top:5px">교체 검토 주기 ${clientCycle(c)}개월 · 사전 알림 ${warnOf()}개월 · 음영 칸 = 손글씨 판독 불확실(실물 대조 필요)</div>`;
       docs += App.docHTML({ title: `마스터 샘플 관리대장 — ${c}`, sub: 'MASTER SAMPLE LEDGER · QF-01', no: `${arr.length}매 · ${p + 1}/${pages}쪽<br>기준일 ${today()}`, body, cls: 'compact' });
     }
   }

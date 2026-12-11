@@ -104,7 +104,7 @@ App.routes.settings = { nav: 'settings', async render(view) {
     <div class="tw"><table class="t" id="it-t"></table></div>
     <div class="card-b" style="display:flex;justify-content:flex-end"><button class="btn pri" id="it-save">규격 저장</button></div></div>
   <div class="card"><div class="card-h"><h3>🏷️ 마스터 샘플 기준</h3></div><div class="card-b"><div class="fgrid">
-    <div class="field"><label>교체 검토 주기 (개월)</label><input type="number" id="ms-c" value="${st.msCycle || 12}"></div><div class="field"><label>관리대장 작성자</label><input id="ms-au" value="${esc(st.msAuthor || '김동현 부장')}"></div><div class="field"><label>만료 임박 알림 (개월 전)</label><input type="number" id="ms-w" value="${st.msWarn || 3}"></div><div class="field"><label>색차 ΔE 한계</label><input type="number" step="0.1" id="ms-de" value="${st.msDE || 1.0}"></div>
+    <div class="field"><label>기본 교체 검토 주기 (그 외 거래처, 개월)</label><input type="number" id="ms-c" value="${st.msCycle || 24}"></div><div class="field fspan2"><label>거래처별 교체 검토 주기 (개월)</label><input id="ms-cc" value="${esc(Object.entries(st.msCycleByClient || {}).map(([c, v]) => c + '=' + v).join(', '))}" placeholder="HMTX=12, 홈디포=12"><small class="muted" style="font-size:11px">거래처=개월 형식, 쉼표로 구분 · 목록에 없는 거래처는 기본 주기 적용</small></div><div class="field"><label>관리대장 작성자</label><input id="ms-au" value="${esc(st.msAuthor || '김동현 부장')}"></div><div class="field"><label>만료 임박 알림 (개월 전)</label><input type="number" id="ms-w" value="${st.msWarn || 3}"></div><div class="field"><label>색차 ΔE 한계</label><input type="number" step="0.1" id="ms-de" value="${st.msDE || 1.0}"></div>
   </div><div class="btns" style="margin-top:12px"><button class="btn pri" id="ms-save">저장</button></div></div></div>`;
   // 항목 표
   let W = JSON.parse(JSON.stringify(its));
@@ -129,7 +129,7 @@ App.routes.settings = { nav: 'settings', async render(view) {
     if (!(await App.auth.check(a))) { App.toast('현재 비밀번호가 맞지 않습니다', 'err'); return; } if (b.length < 4) { App.toast('새 비밀번호는 4자 이상', 'err'); return; } if (b !== c) { App.toast('새 비밀번호 확인이 일치하지 않습니다', 'err'); return; }
     await App.auth.setPassword(b); App.toast('비밀번호를 변경했습니다', 'ok'); App.route(); };
   $('#lk-save').onclick = async () => { st.lockMin = Math.max(1, +$('#lockmin').value || 30); await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
-  $('#ms-save').onclick = async () => { st.msCycle = +$('#ms-c').value || 12; st.msAuthor = $('#ms-au').value.trim(); st.msWarn = +$('#ms-w').value || 3; st.msDE = +$('#ms-de').value || 1; await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
+  $('#ms-save').onclick = async () => { st.msCycle = +$('#ms-c').value || 24; st.msCycleByClient = Object.fromEntries($('#ms-cc').value.split(/[,，\n]/).map(x => x.split(/[=:]/).map(y => y.trim())).filter(([c, v]) => c && +v > 0).map(([c, v]) => [c, +v])); st.msAuthor = $('#ms-au').value.trim(); st.msWarn = +$('#ms-w').value || 3; st.msDE = +$('#ms-de').value || 1; await App.DB.saveSettings(); App.toast('저장했습니다', 'ok'); };
   $('#bk-exp').onclick = async () => { const d = await App.DB.exportAll(); App.download(`KDF_LVT_백업_${today()}.json`, JSON.stringify(d), 'application/json'); App.toast('백업 파일을 저장했습니다', 'ok'); };
   $('#bk-imp').onclick = () => $('#bk-file').click();
   $('#bk-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const obj = JSON.parse(await f.text());
@@ -145,9 +145,9 @@ async function makeDemo() {
   const nrm = (m, s) => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const specs = [{ thk: 2.0, topT: 0.15, widNom: 177.8, lenNom: 1219.2, product: 'Mocha Ember', ptn: 'C2358112D' }, { thk: 2.5, topT: 0.3, widNom: 177.8, lenNom: 1219.2, product: 'Natural Oak', ptn: 'C2402215A' }, { thk: 3.0, topT: 0.5, widNom: 228.6, lenNom: 1524, product: 'Grey Ash', ptn: 'C2511307B' }];
   const clients = ['SHAW', 'NFD', 'MOHAWK'], machines = ['IN-LINE 1호기', 'IN-LINE 2호기'], names = ['김검사', '이품질', '박현장'];
-  const ms = { id: uid(), demo: true, code: 'MS-DEMO-001', product: 'Mocha Ember', ptn: 'C2358112D', client: 'Metroflor', color: 'Mocha Ember', estDate: App.addMonths(today(), -22), cycle: 24, location: '품질실 A-1', manager: '김검사', photos: [], lends: [], checks: [0, 1, 2, 3, 4, 5].map(i => ({ id: uid(), date: App.addMonths(today(), -6 + i), by: '김검사', dE: (0.3 + rnd() * 0.5).toFixed(2), look: '양호', judge: '적합' })) };
+  const ms = { id: uid(), demo: true, code: 'MS-DEMO-001', product: 'Mocha Ember', ptn: 'C2358112D', client: 'Metroflor', color: 'Mocha Ember', estDate: App.addMonths(today(), -22), location: '품질실 A-1', manager: '김검사', photos: [], lends: [], checks: [0, 1, 2, 3, 4, 5].map(i => ({ id: uid(), date: App.addMonths(today(), -6 + i), by: '김검사', dE: (0.3 + rnd() * 0.5).toFixed(2), look: '양호', judge: '적합' })) };
   await App.DB.put('masters', ms);
-  await App.DB.put('masters', { id: uid(), demo: true, code: 'MS-DEMO-002', product: 'Bevel LVT 3.0T', ptn: 'AW-3105', client: 'NFD', color: 'Grey Ash', estDate: App.addMonths(today(), -5), cycle: 24, location: '품질실 A-2', manager: '이품질', photos: [], lends: [], checks: [] });
+  await App.DB.put('masters', { id: uid(), demo: true, code: 'MS-DEMO-002', product: 'Bevel LVT 3.0T', ptn: 'AW-3105', client: 'NFD', color: 'Grey Ash', estDate: App.addMonths(today(), -5), location: '품질실 A-2', manager: '이품질', photos: [], lends: [], checks: [] });
   const start = new Date(); start.setMonth(start.getMonth() - 7);
   for (let k = 0; k < 64; k++) {
     const d = new Date(start); d.setDate(d.getDate() + Math.floor(k * 3.4)); if (d > new Date()) break;
