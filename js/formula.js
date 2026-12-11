@@ -18,11 +18,18 @@ const OLD_SEED = ['재벌 2T','재벌 3T','마명 1.65','마명 1.80','샤시','
 async function ensureMaterials() {
   const st = App.data.settings;
   /* KDF 기본 원자재: 재벌(보령 KDF / 아산 KDF) — 성분비는 PVC=100 기준 */
-  if (!st.jaebulSeeded) {
-    for (const [name, filler] of [['보령 KDF', 224], ['아산 KDF', 175]]) if (!App.data.materials.some(m => m.cat === '재벌' && m.name === name))
-      await App.DB.put('materials', { id: name.startsWith('보령') ? 'mat-jaebul-boryeong' : 'mat-jaebul-asan', cat: '재벌', name, ...emptyR(), pvc: 100, dop: 35.51, filler, price: 0, note: `PVC 100 · 가소제 35.51 · FILLER ${filler} (합 ${(135.51 + filler).toFixed(2)})`, kdf: true, builtin: true });
-    st.jaebulSeeded = true; await App.DB.saveSettings();
+  /* 단가표(원부자재)에 없는 KDF 자체 원자재라 항상 있어야 함 — 없으면 다시 만들고, 기기마다 따로 생긴 중복은 하나로 정리 */
+  for (const [name, filler] of [['보령 KDF', 224], ['아산 KDF', 175]]) {
+    const fid = name.startsWith('보령') ? 'mat-jaebul-boryeong' : 'mat-jaebul-asan';
+    const same = App.data.materials.filter(m => m.cat === '재벌' && m.name === name);
+    if (!same.length) { await App.DB.put('materials', { id: fid, cat: '재벌', name, ...emptyR(), pvc: 100, dop: 35.51, filler, price: 0, note: `PVC 100 · 가소제 35.51 · FILLER ${filler} (합 ${(135.51 + filler).toFixed(2)})`, kdf: true, builtin: true }); continue; }
+    const keep = same.find(m => m.id === fid) || same[0];
+    for (const d of same.filter(m => m !== keep && m.builtin)) {
+      if (Array.isArray(st.formulaDefaults)) st.formulaDefaults = st.formulaDefaults.map(v => v === 'm:' + d.id ? 'm:' + keep.id : v);
+      await App.DB.del('materials', d.id);
+    }
   }
+  if (!st.jaebulSeeded) { st.jaebulSeeded = true; await App.DB.saveSettings(); }
   if (st.seedCleared) return;
   for (const m of App.data.materials.filter(x => OLD_SEED.includes(x.name) && !x.kdf)) await App.DB.del('materials', m.id);
   st.seedCleared = true; await App.DB.saveSettings();
@@ -87,7 +94,7 @@ function drawItems(locked) {
   const mats = App.data.materials; const r = calc(S.items); const tbl = $('#f-items');
   tbl.innerHTML = `<thead><tr><th>원자재</th><th class="num">투입량 (kg)</th><th class="num">비율</th><th class="num">단가 (원/kg)</th><th class="num">금액 (원)</th>${locked ? '' : '<th></th>'}</tr></thead><tbody>${S.items.map((it, i) => `<tr data-i="${i}">
     <td>${locked ? `<b>${esc(it.name)}</b>` : (() => { const m = mats.find(x => x.id === it.materialId); const cat = it.cat || (m ? matCat(m) : ''); const cats = catList();
-      return `<div class="mat2"><select class="inp" data-f="cat"><option value="">대분류</option>${cats.map(c => `<option value="${esc(c)}" ${c === cat ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}</select><select class="inp" data-f="sub" ${cat ? '' : 'disabled'}><option value="">${cat ? '중분류 선택' : '← 대분류 먼저'}</option>${cat ? subOptions(cat, it.materialId) : ''}</select></div>`; })()}</td>
+      return `<div class="mat2"><select class="inp" data-f="cat"><option value="">대분류</option>${cats.map(c => `<option value="${esc(c)}" ${catLabel(c) === catLabel(cat) ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}</select><select class="inp" data-f="sub" ${cat ? '' : 'disabled'}><option value="">${cat ? '중분류 선택' : '← 대분류 먼저'}</option>${cat ? subOptions(cat, it.materialId) : ''}</select></div>`; })()}</td>
     <td class="num">${locked ? fmtN(it.input, 3) : `<input class="inp" data-f="input" type="number" step="any" inputmode="decimal" value="${esc(it.input)}" style="width:110px;text-align:right">`}</td>
     <td class="num mono muted">${r.mass ? ((+it.input || 0) / r.mass * 100).toFixed(1) + '%' : '—'}</td><td class="num mono">${fmtN(it.price, 0)}</td><td class="num mono">${fmtN((+it.input || 0) * (+it.price || 0), 0)}</td>
     ${locked ? '' : `<td><button class="btn sm ghost" data-f="rm">✕</button></td>`}</tr>`).join('')}</tbody>
@@ -294,12 +301,12 @@ function defaultRecipe(cat, name) { const r = emptyR(); const hit = CAT_RULES.fi
 const pbFormulaItems = () => { const it = PB.book?.items || []; const l = it.filter(i => i.list); return l.length ? l : it.filter(i => /원부자재|원자재/.test(i.sheet)); };
 const matCat = m => { if (m.cat) return m.cat; const it = m.priceKey && PB.book ? PB.book.items.find(i => i.key === m.priceKey) : null; return it?.cat || '직접 등록'; };
 const catLabel = c => /^[a-z]+$/.test(c || '') ? c.toUpperCase() : c;
-function catList() { const out = []; const add = c => { if (c && !out.includes(c)) out.push(c); }; pbFormulaItems().forEach(i => add(i.cat)); App.data.materials.forEach(m => add(matCat(m))); return out; }
+function catList() { const out = []; const add = c => { if (c && !out.some(o => catLabel(o) === catLabel(c))) out.push(c); }; pbFormulaItems().forEach(i => add(i.cat)); App.data.materials.forEach(m => add(matCat(m))); return out; }
 function subOptions(cat, sel) {
   const linked = new Map(App.data.materials.filter(m => m.priceKey).map(m => [m.priceKey, m]));
-  const fromPB = pbFormulaItems().filter(i => i.cat === cat).map(i => ({ v: 'p:' + i.key, t: `${i.name}${i.vendor ? ' · ' + i.vendor : ''}${i.spec ? ' · ' + i.spec : ''} — ${fmtN(i.price, 0)}원`, mid: linked.get(i.key)?.id }));
+  const fromPB = pbFormulaItems().filter(i => catLabel(i.cat) === catLabel(cat)).map(i => ({ v: 'p:' + i.key, t: `${i.name}${i.vendor ? ' · ' + i.vendor : ''}${i.spec ? ' · ' + i.spec : ''} — ${fmtN(i.price, 0)}원`, mid: linked.get(i.key)?.id }));
   const pbKeys = new Set(fromPB.map(o => o.v.slice(2)));
-  const manual = App.data.materials.filter(m => matCat(m) === cat && !(m.priceKey && pbKeys.has(m.priceKey))).map(m => ({ v: 'm:' + m.id, t: `${m.name} — ${fmtN(m.price, 0)}원`, mid: m.id }));
+  const manual = App.data.materials.filter(m => catLabel(matCat(m)) === catLabel(cat) && !(m.priceKey && pbKeys.has(m.priceKey))).map(m => ({ v: 'm:' + m.id, t: `${m.name} — ${fmtN(m.price, 0)}원`, mid: m.id }));
   return [...fromPB, ...manual].map(o => `<option value="${esc(o.v)}" ${sel && o.mid === sel ? 'selected' : ''}>${esc(o.t)}</option>`).join('');
 }
 async function ensureMaterialFor(val) {
@@ -320,6 +327,13 @@ async function defaultItems() {
       if (it) vals.push('p:' + it.key); }
     if (!PB.book) return vals.map(v => ({ v })); /* 단가표가 없으면 저장하지 않고 다음에 다시 구성 */
     st.formulaDefaults = vals; await App.DB.saveSettings(); }
+  /* 기본 구성에 재벌(아산 KDF)이 빠져 있으면 한 번 추가 (재벌은 단가표에 없어 예전에 빠진 경우가 있음) */
+  if (!st.defJaebul) {
+    const hasJ = vals.some(v => { const m = v.startsWith('m:') && App.data.materials.find(x => x.id === v.slice(2)); return m && m.cat === '재벌'; });
+    const j = App.data.materials.find(x => x.cat === '재벌' && x.name === '아산 KDF');
+    if (!hasJ && j) vals = [...vals.filter(v => !(v.startsWith('m:') && !App.data.materials.some(x => x.id === v.slice(2)))), 'm:' + j.id];
+    if (PB.book) { st.formulaDefaults = vals; st.defJaebul = true; await App.DB.saveSettings(); }
+  }
   return vals.map(v => ({ v }));
 }
 async function buildDefaultRows() {
