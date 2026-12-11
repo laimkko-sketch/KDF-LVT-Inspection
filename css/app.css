@@ -400,3 +400,19 @@ table.t tbody tr{transition:background .15s}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition:none!important}}
 @media print{.chart.anim svg *{animation:none!important;stroke-dashoffset:0!important}}
+
+/* 제작자 크레딧 */
+.credit-lock{margin-top:22px;font-size:12px;letter-spacing:.12em;color:#8ea0bb;animation:fadeIn 1s .9s both}
+.credit-lock b,.credit-side b,#intro .ic b,.credit-foot .cf-name{background:linear-gradient(90deg,#9fb4f0,#f7cf3a,#f08a4b,#9fb4f0);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:goldflow 4s linear infinite;font-weight:900}
+.credit-lock b{font-size:15px;letter-spacing:.2em;margin-left:4px}
+@keyframes goldflow{to{background-position:300% 0}}
+.credit-side{margin:0 0 12px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,rgba(72,101,192,.18),rgba(240,138,75,.12));border:1px solid rgba(255,255,255,.08);display:flex;flex-direction:column;gap:1px}
+.credit-side span{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:#7f93b0}
+.credit-side b{font-size:17px;letter-spacing:.18em}
+.credit-side i{font-style:normal;font-size:10px;color:#6f819c;letter-spacing:.08em}
+#intro .ic{font-size:13px;letter-spacing:.25em;color:#8ea0bb;animation:fadeUp .8s 1.7s both}
+#intro .ic b{font-size:17px;margin-left:6px}
+.credit-foot{margin-top:22px;display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:16px;background:linear-gradient(120deg,#0e1a2b,#1d3150);color:#c9d4e5;font-size:13px;line-height:1.6;box-shadow:var(--sh)}
+.credit-foot .cf-mark{width:40px;height:40px;flex-shrink:0;animation:float 4s ease-in-out infinite}
+.credit-foot b{color:#fff}
+.credit-foot .cf-name{font-size:17px;letter-spacing:.12em}

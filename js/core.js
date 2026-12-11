@@ -278,7 +278,7 @@ App.docHTML = function ({ title, sub = '', no = '', body, wm = true }) {
     ${body}
     <div class="doc-foot">
       <div><b>본 문서는 KDF 지적자산입니다.</b> 무단 복제·배포·외부 반출을 금지하며, 위반 시 법적 책임이 따릅니다.<br>KDF Intellectual Property — Confidential. Unauthorized copying or distribution is prohibited.</div>
-      <div style="text-align:right;white-space:nowrap">출력일시 ${nowStr()}<br>KDF LVT Inspection System</div>
+      <div style="text-align:right;white-space:nowrap">출력일시 ${nowStr()}<br>KDF LVT Inspection System · Designed by 김동현</div>
     </div></div>`;
 };
 App.print = function (docsHTML) {
@@ -334,7 +334,7 @@ App.playIntro = function () {
   return new Promise(res => {
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return res();
     const d = document.createElement('div'); d.id = 'intro';
-    d.innerHTML = `<div class="im">${App.markSVG('')}</div><div class="iw">${'KDF'.split('').map((c, i) => `<span style="animation-delay:${.75 + i * .12}s">${c}</span>`).join('')}</div><div class="iu">UNIDECO</div><div class="it">LVT INSPECTION SYSTEM</div><div class="bar"><i></i></div>`;
+    d.innerHTML = `<div class="im">${App.markSVG('')}</div><div class="iw">${'KDF'.split('').map((c, i) => `<span style="animation-delay:${.75 + i * .12}s">${c}</span>`).join('')}</div><div class="iu">UNIDECO</div><div class="it">LVT INSPECTION SYSTEM</div><div class="ic">a masterpiece by <b>김동현</b></div><div class="bar"><i></i></div>`;
     document.body.appendChild(d);
     let done = false; const end = () => { if (done) return; done = true; d.classList.add('out'); setTimeout(() => { d.remove(); }, 550); res(); };
     d.onclick = end; setTimeout(end, 2500);
