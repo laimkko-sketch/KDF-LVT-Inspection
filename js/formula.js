@@ -168,8 +168,10 @@ async function loadPB() {
   if (PB.loaded) return; PB.book = await App.DB.getKV('priceBook'); PB.prev = await App.DB.getKV('priceBookPrev'); PB.loaded = true;
   /* 예전에 가져온 인쇄지·박스 등 원부자재가 아닌 단가 정리 (원부자재만 유지) */
   for (const [k, b] of [['priceBook', PB.book], ['priceBookPrev', PB.prev]]) {
-    if (!b || !b.items || b.items.every(i => i.list)) continue;
-    const drop = new Set(b.items.filter(i => !i.list).map(i => i.key)); b.items = b.items.filter(i => i.list); await App.DB.setKV(k, b);
+    /* 원부자재 = 목록형(list) 항목 또는 시트 이름에 원부자재/원자재 (예전 버전으로 가져온 단가표는 list 표시가 없음) */
+    const keep = i => i.list || /원부자재|원자재/.test(i.sheet || '');
+    if (!b || !b.items || b.items.every(keep) || !b.items.some(keep)) continue;
+    const drop = new Set(b.items.filter(i => !keep(i)).map(i => i.key)); b.items = b.items.filter(keep); await App.DB.setKV(k, b);
     if (k !== 'priceBook') continue;
     for (const m of App.data.materials.filter(x => x.priceKey && drop.has(x.priceKey))) {
       if (m.auto) { await App.DB.del('materials', m.id); App.data.materials = App.data.materials.filter(x => x !== m); }
@@ -286,6 +288,7 @@ async function applyPrices() {
   await loadPB(); if (!PB.book) return 0; const map = new Map(PB.book.items.map(i => [i.key, i])); let n = 0;
   for (const m of App.data.materials) {
     let it = m.priceKey ? map.get(m.priceKey) : null;
+    if (!m.priceKey && m.want) { const w = findPB(m.want); if (w) { it = w; m.priceKey = w.key; delete m.want; } }
     if (!m.priceKey) { const c = PB.book.items.filter(i => pnorm(i.name) === pnorm(m.name) || pnorm(i.vendor + ' ' + i.name) === pnorm(m.name)); if (c.length === 1) { it = c[0]; m.priceKey = it.key; } }
     if (it && +m.price !== +it.price) { (m.priceHist = m.priceHist || []).push({ month: PB.book.month, from: +m.price || 0, to: it.price, at: nowStr() }); m.price = it.price; m.priceMonth = PB.book.month; await App.DB.put('materials', m); n++; }
     else if (it && m.priceMonth !== PB.book.month) { m.priceMonth = PB.book.month; await App.DB.put('materials', m); }
@@ -318,27 +321,39 @@ async function ensureMaterialFor(val) {
 }
 /* 새 배합표 기본 원자재 구성 — 설정(formulaDefaults)에 저장, 처음에는 KDF 표준 구성 */
 const STD_DEFAULTS = [['pvc', 'LS100H', '엘지화학'], ['dotp', 'OC-100', 'OCI'], ['경탄', 'K-40', '충무화학', '벌크'], ['분말안정제', 'N060P', '엔에이치씨'], ['안료', '블랙안료', '대원색소'], ['재벌', '아산 KDF']];
+const keyParts = k => { const [cat, vendor, name, spec] = String(k).replace(/#\d+$/, '').split('|'); return { cat, vendor, name, spec }; };
+const stdKey = ([cat, name, vendor, spec]) => [cat, vendor || '', name, spec || ''].map(pnorm).join('|');
+/* 단가표 항목 찾기: 정확한 key → 같은 구분·업체·품명(규격) */
+function findPB(key) {
+  const pi = PB.book?.items || []; let it = pi.find(i => i.key === key); if (it) return it;
+  const k = keyParts(key); return pi.find(i => pnorm(i.cat) === k.cat && pnorm(i.name) === k.name && pnorm(i.vendor) === k.vendor && (!k.spec || pnorm(i.spec) === k.spec))
+    || pi.find(i => pnorm(i.cat) === k.cat && pnorm(i.name) === k.name && pnorm(i.vendor) === k.vendor) || null;
+}
+/* 기본값 1줄을 원자재로: 단가표에 있으면 연결, 없으면(단가표 미등록 기기 등) 이름만으로 원자재를 만들어 두고 단가표가 들어오면 자동 연결 */
+async function resolveDefault(v) {
+  if (v.startsWith('m:')) return App.data.materials.find(m => m.id === v.slice(2)) || null;
+  const key = v.slice(2); const k = keyParts(key);
+  let m = App.data.materials.find(x => x.priceKey && (x.priceKey === key || pkey(keyParts(x.priceKey)) === pkey(k))); if (m) return m;
+  const it = findPB(key); if (it) return ensureMaterialFor('p:' + it.key);
+  m = App.data.materials.find(x => x.want === key.replace(/#\d+$/, '')); if (m) return m;
+  const std = STD_DEFAULTS.find(d => stdKey(d) === key.replace(/#\d+$/, ''));
+  const name = std ? std[1] : k.name, vendor = std ? std[2] : k.vendor, cat = std ? std[0] : k.cat;
+  m = { id: App.hid('mat-', key), name: [name, vendor ? `(${vendor})` : ''].filter(Boolean).join(' '), cat: catLabel(cat), ...defaultRecipe(cat, name), price: 0, want: key.replace(/#\d+$/, ''), note: std && std[3] ? std[3] : '', kdf: true, auto: true };
+  await App.DB.put('materials', m); return m;
+}
 async function defaultItems() {
-  const st = App.data.settings; let vals = st.formulaDefaults;
-  if (!vals) { vals = []; const pi = pbFormulaItems();
-    for (const [cat, name, vendor, spec] of STD_DEFAULTS) {
-      if (cat === '재벌') { const m = App.data.materials.find(x => x.cat === '재벌' && x.name === name); if (m) vals.push('m:' + m.id); continue; }
-      const it = pi.find(i => pnorm(i.cat) === pnorm(cat) && pnorm(i.name) === pnorm(name) && pnorm(i.vendor) === pnorm(vendor) && (!spec || pnorm(i.spec) === pnorm(spec)));
-      if (it) vals.push('p:' + it.key); }
-    if (!PB.book) return vals.map(v => ({ v })); /* 단가표가 없으면 저장하지 않고 다음에 다시 구성 */
-    st.formulaDefaults = vals; await App.DB.saveSettings(); }
-  /* 기본 구성에 재벌(아산 KDF)이 빠져 있으면 한 번 추가 (재벌은 단가표에 없어 예전에 빠진 경우가 있음) */
-  if (!st.defJaebul) {
-    const hasJ = vals.some(v => { const m = v.startsWith('m:') && App.data.materials.find(x => x.id === v.slice(2)); return m && m.cat === '재벌'; });
-    const j = App.data.materials.find(x => x.cat === '재벌' && x.name === '아산 KDF');
-    if (!hasJ && j) vals = [...vals.filter(v => !(v.startsWith('m:') && !App.data.materials.some(x => x.id === v.slice(2)))), 'm:' + j.id];
-    if (PB.book) { st.formulaDefaults = vals; st.defJaebul = true; await App.DB.saveSettings(); }
+  const st = App.data.settings; let vals = Array.isArray(st.formulaDefaults) ? st.formulaDefaults.slice() : null;
+  /* defVer 3: 기본 구성을 KDF 표준 6종으로 다시 맞춤 (예전 단가표 정리 때 빠진 항목 복구) */
+  if (!vals || !vals.length || st.defVer !== 3) {
+    vals = STD_DEFAULTS.map(d => { if (d[0] === '재벌') { const j = App.data.materials.find(x => x.cat === '재벌' && x.name === d[1]); return j ? 'm:' + j.id : null; }
+      const it = findPB(stdKey(d)); return 'p:' + (it ? it.key : stdKey(d)); }).filter(Boolean);
+    st.formulaDefaults = vals; st.defVer = 3; st.defJaebul = true; await App.DB.saveSettings();
   }
   return vals.map(v => ({ v }));
 }
 async function buildDefaultRows() {
   const rows = [];
-  for (const { v } of await defaultItems()) { const m = await ensureMaterialFor(v); if (m) rows.push({ materialId: m.id, name: m.name, cat: matCat(m), recipe: recipeOf(m), price: m.price, input: '' }); }
+  for (const { v } of await defaultItems()) { const m = await resolveDefault(v); if (m && !rows.some(r => r.materialId === m.id)) rows.push({ materialId: m.id, name: m.name, cat: matCat(m), recipe: recipeOf(m), price: m.price, input: '' }); }
   return rows;
 }
 async function exportPriceBook() {
