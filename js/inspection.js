@@ -101,6 +101,7 @@ function renderForm(view, params) {
       ${f('emboss', '엠보', 'placeholder="예) 세미와일드"')}
       <div class="field fspan2"><label>마스터 샘플 연결</label><select data-k="msId"><option value="">선택 안 함</option>${msOpts}</select></div>
     </div>
+    <div id="ms-sug"></div>
     ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}${datalist('dl-machine', 'machine')}${datalist('dl-prod', 'prodMgr')}
   </div></div>
 
@@ -146,7 +147,20 @@ function renderForm(view, params) {
     if (k === 'widTol' || k === 'lenTol') delete el.dataset.auto;
     if (['thk', 'topT', 'widNom', 'widTol', 'lenNom', 'lenTol'].includes(k)) { buildSheet(); }
     updSpec();
+    if (['client', 'product', 'ptn', 'lot', 'msId'].includes(k)) { clearTimeout(view._msT); view._msT = setTimeout(drawSug, 350); }
   }));
+  /* 거래처·제품명·PTN을 입력하면 마스터 샘플 자동 추천 */
+  function drawSug() {
+    const box = $('#ms-sug', view); if (!box || !App.MS || !App.MS.match) return;
+    const ms = App.data.masters.find(m => m.id === R.msId);
+    if (ms) { const c = App.MS.check(R, ms); box.innerHTML = App.MS.cardHTML(ms, { badge: '<span class="pill ok">연결됨</span>', warn: c.warn }); App.MS.fillPhotos(box); return; }
+    const x = (R.product || R.ptn) ? App.MS.match(R, 2) : [];
+    box.innerHTML = x.length ? `<div class="ms-sug-h">💡 일치하는 마스터 샘플이 있습니다</div>` + x.map(c => App.MS.cardHTML(c.m, { sug: true, why: c.why, warn: c.warn, members: c.members, btns: `<button class="btn sm pri" data-sug="${c.m.id}">연결</button>` })).join('') : '';
+    App.MS.fillPhotos(box);
+  }
+  $('#ms-sug', view).onclick = e => { const b = e.target.closest('[data-sug]'); if (!b) return; e.preventDefault(); R.msId = b.dataset.sug; const sel = $('[data-k="msId"]', view); if (![...sel.options].some(o => o.value === R.msId)) { const m = App.data.masters.find(x => x.id === R.msId); sel.insertAdjacentHTML('beforeend', `<option value="${m.id}">${esc(App.MS.label(m))}</option>`); } sel.value = R.msId; drawSug(); };
+  $('[data-k="msId"]', view).addEventListener('change', () => { R.msId = $('[data-k="msId"]', view).value; drawSug(); });
+  setTimeout(drawSug, 0);
   $('#n-sel').onchange = e => { R.n = +e.target.value; buildSheet(); };
   $('#b-draft').onclick = () => save(false);
   $('#b-done').onclick = () => save(true);
@@ -333,6 +347,21 @@ function printList(list) {
 /* ============================================================
    상세
    ============================================================ */
+/* 성적서 상세: 연결된 마스터 샘플(사진·정보) 또는 자동으로 찾은 후보 */
+function drawMsLink(r) {
+  const box = $('#d-ms'); if (!box || !App.MS || !App.MS.match) return;
+  const ms = App.data.masters.find(m => m.id === r.msId);
+  const save = async id => { r.msId = id; await App.DB.put('reports', r); App.toast(id ? '마스터 샘플을 연결했습니다' : '연결을 해제했습니다', 'ok'); drawMsLink(r); App.route(); };
+  let body;
+  if (ms) { const c = App.MS.check(r, ms);
+    body = App.MS.cardHTML(ms, { badge: '<span class="pill ok">연결됨</span>', why: c.why, warn: c.warn, btns: '<button class="btn sm" data-ms-unlink>연결 해제</button>' }); }
+  else { const cands = App.MS.match(r);
+    body = cands.length ? `<div class="muted" style="font-size:12.5px;margin-bottom:10px">거래처·제품명·PTN으로 찾은 후보입니다. 맞으면 「이 샘플로 연결」을 누르세요.</div>` + cands.map((x, i) => App.MS.cardHTML(x.m, { sug: true, badge: i === 0 ? '<span class="pill warn">가장 유력</span>' : '', why: x.why, warn: x.warn, members: x.members, btns: `<button class="btn sm pri" data-ms-link="${x.m.id}">이 샘플로 연결</button>` })).join('')
+      : `<div class="muted">일치하는 마스터 샘플을 찾지 못했습니다. 제품명(칼라코드명)이나 PTN에 인쇄지 코드(KWxxxx)를 넣으면 자동으로 찾습니다.</div>`; }
+  box.innerHTML = `<div class="card-h"><h3>마스터 샘플</h3><span class="hint">${ms ? '이 성적서의 기준 샘플' : '자동 매칭'}</span></div><div class="card-b">${body}</div>`;
+  box.onclick = e => { const l = e.target.closest('[data-ms-link]'); if (l) save(l.dataset.msLink); if (e.target.closest('[data-ms-unlink]')) save(''); };
+  App.MS.fillPhotos(box);
+}
 async function renderDetail(view, [id]) {
   const r = App.data.reports.find(x => x.id === id); if (!r) { App.go('#/reports'); return; }
   App.setHeader(r.no, `${r.date} · ${r.client || ''} ${r.product || ''}`,
@@ -363,11 +392,13 @@ async function renderDetail(view, [id]) {
     ${[['검사일', r.date + ' · ' + r.shift], ['거래처', r.client], ['제품명', r.product], ['PTN', r.ptn], ['PO / LOT', r.lot], ['호기', r.machine], ['생산담당자', r.prodMgr], ['엠보', r.emboss], ['규격', specStr(r)], ['시료 수', r.n], ['마스터 샘플', ms ? `<a href="#/masters/${ms.id}">${esc(ms.code)}</a>` : '—'], ['검사자', `<b>${esc(r.inspector) || '<span style="color:var(--ng)">미입력</span>'}</b>`], ['검토 / 승인', `${esc(r.reviewer) || '—'} / ${esc(r.approver) || '—'}`]]
       .map(([k, val]) => `<div><small>${k}</small><b>${typeof val === 'string' && val.startsWith('<') ? val : esc(val ?? '') || '—'}</b></div>`).join('')}
   </div></div></div>
+  <div class="card" id="d-ms"></div>
   <div class="card"><div class="card-h"><h3>측정 결과</h3></div><div class="tw"><table class="t"><thead><tr><th>항목</th><th>규격</th><th>측정점</th>${Array.from({ length: r.n }, (_, i) => `<th class="num">Sample ${i + 1}</th>`).join('')}<th class="num">X̄ / R</th><th>판정</th></tr></thead><tbody>${rows || `<tr><td colspan="9"><div class="empty">측정값이 없습니다</div></td></tr>`}</tbody></table></div></div>
   ${r.photos?.length ? `<div class="card"><div class="card-h"><h3>제품 사진</h3><span class="hint">${r.photos.length}장 · 누르면 확대</span></div><div class="card-b"><div class="photos" id="d-photos"></div></div></div>` : ''}
   ${r.remark ? `<div class="card"><div class="card-h"><h3>특이사항 / 조치내용</h3></div><div class="card-b" style="white-space:pre-wrap;line-height:1.6">${esc(r.remark)}</div></div>` : ''}
   <div class="btns" style="justify-content:space-between"><button class="btn danger" id="b-del">${icon('trash')} 삭제</button><a class="btn" href="#/analysis">${icon('chart')} 이 데이터로 분석하기</a></div>`;
   if (r.photos?.length) { let h = ''; for (const ph of r.photos) { const p = await App.DB.getPhoto(ph.id); if (p) h += `<div class="ph"><img src="${p.thumb}" data-zoom="${ph.id}">${ph.cap ? `<div class="cap">${esc(ph.cap)}</div>` : ''}</div>`; } $('#d-photos').innerHTML = h; $('#d-photos').onclick = e => e.target.dataset.zoom && App.lightbox(e.target.dataset.zoom); }
+  drawMsLink(r);
   $('#b-print').onclick = () => printReports([r]);
   App.printHook = () => reportDoc(r);
   $('#b-copy').onclick = () => App.go('#/inspect/copy/' + r.id);

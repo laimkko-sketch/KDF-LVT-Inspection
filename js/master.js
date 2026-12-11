@@ -491,3 +491,69 @@ async function printCard(m) {
 }
 App.routes.masters = { nav: 'masters', render: renderList };
 })();
+
+/* ============================================================
+   성적서 ↔ 마스터 샘플 자동 매칭
+   제품명 ≈ 칼라코드명, 인쇄지 코드(KWxxxx), PTN ≈ SKU/고객 품번, 거래처(브랜드 별칭 포함), 규격 표기로 점수 계산
+   ============================================================ */
+(function () {
+const { esc, $$ } = App;
+const nz = s => String(s ?? '').toLowerCase().replace(/[\s\-_.,·/()'"]+/g, '');
+const CLIENT_ALIAS = [['hmtx', 'metroflor', '메트로플로', 'aspecta', 'teknoflor'], ['홈디포', 'homedepot', 'thd']];
+const clientKey = c => { const n = nz(c); if (!n) return ''; const g = CLIENT_ALIAS.find(a => a.some(x => n === nz(x) || (nz(x).length > 3 && n.includes(nz(x))))); return g ? g[0] : n; };
+function lev(a, b) { const m = a.length, n = b.length; if (!m || !n) return Math.max(m, n); let p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
+const sim = (a, b) => { a = nz(a); b = nz(b); if (!a || !b) return 0; return 1 - lev(a, b) / Math.max(a.length, b.length); };
+const kwOf = s => (String(s ?? '').match(/kw\s*-?\s*\d{3,5}/ig) || []).map(x => x.replace(/[\s-]/g, '').toUpperCase());
+const specKey = s => { const t = String(s ?? '').toLowerCase().replace(/\s+/g, ''); const a = t.match(/0?(\.\d+)\/(\d(?:\.\d)?)t/); const b = t.match(/(\d+)"?x(\d+)"?/); return [a ? a[1] + '/' + a[2] : '', b ? b[1] + 'x' + b[2] : '']; };
+const RETIRED = ['교체완료', '폐기'];
+
+function score(r, m) {
+  let s = 0; const why = [], warn = [];
+  const prod = r.product || '', kws = kwOf([r.ptn, r.product, r.lot, r.remark].join(' '));
+  if (m.paper && kws.includes(String(m.paper).replace(/[\s-]/g, '').toUpperCase())) { s += 60; why.push('인쇄지 코드 일치'); }
+  const cs = [m.color, m.patName].filter(Boolean).map(c => ({ c, v: nz(c) === nz(prod) ? 1 : sim(c, prod) }));
+  const best = cs.sort((a, b) => b.v - a.v)[0];
+  if (best && prod) {
+    if (best.v === 1) { s += 50; why.push('제품명 = 칼라코드명'); }
+    else if (nz(best.c).length >= 4 && (nz(prod).includes(nz(best.c)) || nz(best.c).includes(nz(prod)))) { s += 35; why.push('제품명 포함'); if (Math.abs(nz(best.c).length - nz(prod).length) <= 2) warn.push(`제품명 철자 확인: 성적서 「${prod}」 / 마스터 「${best.c}」`); }
+    else if (best.v >= 0.75) { s += 25; why.push('제품명 비슷함'); warn.push(`제품명 철자 확인: 성적서 「${prod}」 / 마스터 「${best.c}」`); }
+  }
+  if (r.ptn && [m.sku, m.custNo].some(x => x && nz(x) === nz(r.ptn))) { s += 40; why.push('PTN = SKU/고객 품번'); }
+  if (!s) return null;
+  const rc = clientKey(r.client), mc = clientKey(m.client);
+  if (rc && mc && rc === mc) { s += 15; why.push(nz(r.client) === nz(m.client) ? '거래처 일치' : `거래처 일치(${m.client} 계열)`); }
+  else if (rc && mc) warn.push(`거래처가 다릅니다: 성적서 「${r.client}」 / 마스터 「${m.client}」`);
+  const rs = specKey(`${r.lot || ''} ${r.topT || ''}/${r.thk || ''}T`), ms = specKey(m.specMark || m.spec);
+  if (rs.some((x, i) => x && x === ms[i])) { s += 5; why.push('규격 일치'); }
+  if (m.paper && !kws.length) warn.push(`성적서에 인쇄지 코드가 없습니다 (마스터: ${m.paper}). PTN 칸에 함께 적어 두면 다음부터 바로 찾습니다`);
+  return { m, s, why, warn };
+}
+/* 후보: 같은 마스터 그룹(①②③)은 하나로 묶고, 사용 중인 샘플 우선 */
+function match(r, limit = 3) {
+  const all = App.data.masters.map(m => score(r, m)).filter(x => x && x.s >= 35);
+  const rank = y => y.s * 10 - (RETIRED.includes(App.MS.status(y.m).t) ? 5 : 0) - (parseInt(String(y.m.code).slice(-2)) || 0) * 0.01;
+  const byG = new Map();
+  all.forEach(x => { const g = x.m.group || x.m.id; const cur = byG.get(g);
+    if (!cur) byG.set(g, { ...x, members: [x.m] }); else { const mem = [...cur.members, x.m]; if (rank(x) > rank(cur)) Object.assign(cur, x); cur.members = mem; } });
+  return [...byG.values()].sort((a, b) => b.s - a.s).slice(0, limit);
+}
+/* 연결된 마스터와 성적서 비교 */
+function check(r, m) { const x = score(r, m); return x ? x : { m, s: 0, why: [], warn: ['성적서의 제품명·PTN이 이 마스터 샘플과 맞지 않습니다. 연결이 맞는지 확인하세요'] }; }
+
+function cardHTML(m, opts = {}) {
+  const st = App.MS.status(m); const rv = App.MS.reviewDate(m);
+  const kv = [['관리번호', `<b>${esc(m.code)}</b>`], ['거래처', esc(m.client)], ['칼라코드명', `<b>${esc(m.color || '')}</b>`], ['인쇄지 코드', esc(m.paper || '—')], ['규격', esc(m.specMark || m.spec || '—')], ['엠보 / UV', esc(m.emboss || [m.uvA, m.uvB].filter(Boolean).join('/') || '—')], ['교체 검토일', esc(rv || '—')], ['보관위치', esc(m.location || '—')]];
+  return `<div class="msl ${opts.sug ? 'sug' : ''}"><div class="msl-img" data-msph="${m.photos?.[0]?.id || ''}">${App.icon('tag')}</div>
+    <div class="msl-b"><div class="msl-h"><span class="pill ${st.c}">${st.t}</span>${opts.badge || ''}</div>
+      <div class="msl-kv">${kv.map(([k, v]) => `<div><small>${k}</small><span>${v}</span></div>`).join('')}</div>
+      ${opts.members && opts.members.length > 1 ? `<div class="muted" style="font-size:11.5px;margin-top:6px">같은 마스터 ${opts.members.length}매: ${opts.members.map(x => esc(x.code)).join(', ')}</div>` : ''}
+      ${opts.why && opts.why.length ? `<div style="font-size:11.5px;margin-top:6px;color:var(--blue2)">✔ ${opts.why.map(esc).join(' · ')}</div>` : ''}
+      ${(opts.warn || []).map(w => `<div class="msl-warn">⚠ ${esc(w)}</div>`).join('')}
+      <div class="btns" style="margin-top:10px">${opts.btns || ''}<a class="btn sm" href="#/masters/${m.id}">마스터 샘플 열기 →</a></div></div></div>`;
+}
+async function fillPhotos(root) {
+  for (const el of $$('[data-msph]', root)) { const id = el.dataset.msph; if (!id) continue; const p = await App.DB.getPhoto(id); if (p) { el.innerHTML = `<img src="${p.thumb}" alt="">`; el.style.cursor = 'zoom-in'; el.onclick = () => App.lightbox(id); } }
+}
+Object.assign(App.MS, { match, check, cardHTML, fillPhotos });
+})();

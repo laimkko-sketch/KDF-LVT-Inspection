@@ -540,3 +540,19 @@ table.t td.alert{color:#c4162a;font-weight:650}
 .cloud-pill.cp-top{margin-right:8px}
 .cloud-card .card-h{display:flex;align-items:center;gap:10px;justify-content:space-between}
 @media (max-width:760px){.cloud-pill.cp-top{font-size:0;padding:5px;gap:0}.cloud-pill.cp-top i{width:10px;height:10px}}
+
+/* 성적서 ↔ 마스터 샘플 연결 카드 */
+.msl{display:flex;gap:14px;padding:12px;border:1px solid var(--line2,#e5e9f0);border-radius:14px;background:#fff;margin-bottom:10px}
+.msl.sug{background:#fbfcff;border-style:dashed}
+.msl-img{flex:0 0 120px;height:120px;border-radius:10px;background:#eef2f9;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#9aa7bd}
+.msl-img img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
+.msl-img:hover img{transform:scale(1.06)}
+.msl-b{flex:1;min-width:0}
+.msl-h{display:flex;gap:6px;margin-bottom:8px}
+.msl-kv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 12px}
+.msl-kv small{display:block;font-size:10.5px;color:var(--t3,#8a94a6)}
+.msl-kv span{font-size:13px;word-break:break-all}
+.msl-warn{margin-top:6px;font-size:12px;color:#a86a00;background:#fff7e3;border-radius:8px;padding:5px 9px}
+.ms-sug-h{font-weight:800;font-size:13px;margin:14px 0 8px;color:var(--blue2,#3d5bb8)}
+#ms-sug .msl{margin-bottom:8px}
+@media (max-width:760px){.msl{flex-direction:column}.msl-img{flex-basis:auto;height:180px}.msl-kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
