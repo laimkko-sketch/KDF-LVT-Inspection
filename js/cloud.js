@@ -199,6 +199,7 @@ C.signIn = async pw => {
   let err = null;
   for (const p of tries) { try { await be.signIn(p); C.pw = p; await connect(); return true; } catch (e) { err = e; if (!/invalid|credential/i.test(e.message)) break; } }
   setState(navigator.onLine ? 'login' : 'offline', '클라우드 로그인 실패: ' + (err ? err.message : ''));
+  if (err && !/invalid|credential/i.test(err.message)) { clearTimeout(C.retryT); C.retryT = setTimeout(() => C.signIn(pw), 30000); }   // 네트워크 문제면 30초마다 다시 시도
   return false;
 };
 C.setPassword = async pw => { if (!C.on) return; await be.setPassword(pw); };
