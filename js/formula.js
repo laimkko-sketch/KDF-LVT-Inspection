@@ -11,15 +11,14 @@ const CATS = [
   { key: 'mgoh', label: '수산화마그네슘', dens: 2.36, c: '#2bb3c0' }, { key: 'stab', label: '안정제', dens: 1.05, c: '#4fb36b' }, { key: 'pig', label: '안료', dens: 1.2, c: '#f6c945' },
 ];
 const emptyR = () => ({ pvc: 0, dop: 0, filler: 0, znb: 0, mgoh: 0, stab: 0, pig: 0 });
-function seed() {
-  const m = (name, r, price, note = '') => ({ id: uid(), name, ...emptyR(), ...r, price, note });
-  return [m('재벌 2T', { pvc: 100, dop: 28, filler: 122 }, 100), m('재벌 3T', { pvc: 100, dop: 31, filler: 209 }, 100), m('마명 1.65', { pvc: 100, dop: 42, filler: 120 }, 320), m('마명 1.80', { pvc: 100, dop: 35, filler: 180 }, 250),
-    m('샤시', { pvc: 100, dop: 3 }, 950), m('하지', { pvc: 100, dop: 27, filler: 130 }, 100), m('0.7 PE폼', { pvc: 100, dop: 45, filler: 256 }, 100), m('(PE) 0.5 / 5.0T', { pvc: 100, dop: 41, filler: 273 }, 830),
-    m('테코', { pvc: 100, dop: 8 }, 500), m('컴파운드', { pvc: 100, dop: 45, filler: 70 }, 900), m('투명', { pvc: 100, dop: 20 }, 460), m('PVC(원료)', { pvc: 100 }, 1000), m('DOTP(가소제)', { dop: 100 }, 1370),
-    m('경탄(CaCO3)', { filler: 100 }, 40), m('안정제(분말)', { stab: 100 }, 1500, 'DS352 등'), m('액상안정제', { stab: 100 }, 3000), m('안료', { pig: 100 }, 1700, 'Black 901 등'), m('난연가소제(DPO)', { dop: 100 }, 4500),
-    m('붕산아연(원료)', { znb: 100 }, 2000), m('수산화마그네슘(ATH)', { mgoh: 100 }, 1500)];
+/* 원자재 기준정보는 KDF 기준으로 직접 등록 (기존 사이트의 시드 데이터는 KDF 기준과 달라 제거)
+   예전 버전에서 자동으로 들어간 시드 원자재는 한 번만 정리한다 */
+const OLD_SEED = ['재벌 2T','재벌 3T','마명 1.65','마명 1.80','샤시','하지','0.7 PE폼','(PE) 0.5 / 5.0T','테코','컴파운드','투명','PVC(원료)','DOTP(가소제)','경탄(CaCO3)','안정제(분말)','액상안정제','안료','난연가소제(DPO)','붕산아연(원료)','수산화마그네슘(ATH)'];
+async function ensureMaterials() {
+  const st = App.data.settings; if (st.seedCleared) return;
+  for (const m of App.data.materials.filter(x => OLD_SEED.includes(x.name) && !x.kdf)) await App.DB.del('materials', m.id);
+  st.seedCleared = true; await App.DB.saveSettings();
 }
-async function ensureMaterials() { if (!App.data.materials.length) for (const m of seed()) await App.DB.put('materials', m); }
 function calc(items) {
   const tot = {}; CATS.forEach(c => tot[c.key] = 0); let price = 0;
   (items || []).forEach(it => { const r = it.recipe || emptyR(); const sum = CATS.reduce((a, c) => a + (+r[c.key] || 0), 0); const inp = +it.input || 0;
@@ -38,14 +37,14 @@ async function renderEditor(view, [id]) {
   await ensureMaterials();
   const src = id && App.data.formulas.find(f => f.id === id);
   if (src) S = JSON.parse(JSON.stringify(src));
-  else { const fixed = ['PVC(원료)', 'DOTP(가소제)', '경탄(CaCO3)', '안정제(분말)'].map(n => App.data.materials.find(m => m.name === n)).filter(Boolean);
-    S = { id: uid(), status: 'draft', machine: '', phrLabel: '', gubun: '', writeDate: today(), manager: '', distributor: '', note: '', items: fixed.map(m => ({ materialId: m.id, name: m.name, recipe: recipeOf(m), price: m.price, input: '' })) }; }
+  else S = { id: uid(), status: 'draft', machine: '', phrLabel: '', gubun: '', writeDate: today(), manager: '', distributor: '', note: '', items: [{ materialId: '', name: '', recipe: emptyR(), price: 0, input: '' }] };
   const locked = S.status !== 'draft';
   App.setHeader(locked ? `배합표 ${S.regNo}` : '배합표 작성', locked ? `${ST[S.status][0]} · 배포 ${S.distributedAt || ''}` : '투입량 입력 → PHR · 비중 · 단가 자동 계산',
     `<a class="btn" href="#/ledger">${icon('book')}<span class="lbl">관리대장</span></a><button class="btn" id="f-print">${icon('print')}<span class="lbl">인쇄</span></button>`);
   const f = (k, l, ex = '') => `<div class="field"><label>${l}</label><input data-k="${k}" value="${esc(S[k] || '')}" ${ex} ${locked ? 'disabled' : ''}></div>`;
   const machines = [...new Set(['IN-LINE 1호기', 'IN-LINE 2호기', '중하지 1호기', '중하지 2호기', ...App.data.formulas.map(x => x.machine).filter(Boolean)])];
   view.innerHTML = `
+  ${!locked && !App.data.materials.length ? `<div class="banner warn">${icon('info')}<div>등록된 원자재가 없습니다. 먼저 <a href="#/materials"><b>원자재 기준정보</b></a>에 KDF 기준 원자재(성분비 · 단가)를 등록해 주세요.</div></div>` : ''}
   ${locked ? `<div class="banner ${S.status === 'active' ? '' : 'warn'}">${icon('info')}<div>배포 완료된 배합표는 수정할 수 없습니다. 내용을 바꾸려면 <b>변경 배포</b>를 누르세요 — 새 관리번호로 재배포되고 기존 배합표는 관리대장에 '변경'(두줄 취소선)으로 보존됩니다.${S.voidInfo ? `<br>처리: ${esc(S.voidInfo.type)} · ${esc(S.voidInfo.date)} · ${esc(S.voidInfo.by || '')} · ${esc(S.voidInfo.reason || '')}` : ''}</div></div>` : ''}
   <div class="card"><div class="card-h"><h3>기본 정보</h3>${S.regNo ? `<span class="pill blue">${esc(S.regNo)}</span>` : ''}</div><div class="card-b"><div class="fgrid">
     ${f('machine', '설비명 *', 'list="dl-mach"')}${f('phrLabel', '규격 / PHR 표기 *', 'placeholder="예: 35/380"')}<div class="field"><label>작성일자</label><input data-k="writeDate" type="date" value="${S.writeDate}" ${locked ? 'disabled' : ''}></div>
@@ -143,11 +142,11 @@ async function renderMaterials(view) {
   await ensureMaterials();
   App.setHeader('원자재 기준정보', '원자재별 성분비(PVC=100 기준) · 단가', `<button class="btn pri" id="mt-add">${icon('plus')}<span class="lbl">원자재 추가</span></button>`);
   view.innerHTML = `<div class="card"><div class="tw"><table class="t" id="mt-t"></table></div></div>`;
-  const draw = () => { $('#mt-t').innerHTML = `<thead><tr><th>원자재명</th>${CATS.map(c => `<th class="num">${c.label}</th>`).join('')}<th class="num">단가 (원/kg)</th><th>비고</th></tr></thead><tbody>${[...App.data.materials].sort((a, b) => a.name.localeCompare(b.name)).map(m => `<tr class="click" data-id="${m.id}"><td><b>${esc(m.name)}</b></td>${CATS.map(c => `<td class="num mono">${m[c.key] || ''}</td>`).join('')}<td class="num mono">${fmtN(m.price, 0)}</td><td class="muted">${esc(m.note || '')}</td></tr>`).join('')}</tbody>`; };
+  const draw = () => { $('#mt-t').innerHTML = `<thead><tr><th>원자재명</th>${CATS.map(c => `<th class="num">${c.label}</th>`).join('')}<th class="num">단가 (원/kg)</th><th>비고</th></tr></thead><tbody>${[...App.data.materials].sort((a, b) => a.name.localeCompare(b.name)).map(m => `<tr class="click" data-id="${m.id}"><td><b>${esc(m.name)}</b></td>${CATS.map(c => `<td class="num mono">${m[c.key] || ''}</td>`).join('')}<td class="num mono">${fmtN(m.price, 0)}</td><td class="muted">${esc(m.note || '')}</td></tr>`).join('') || `<tr><td colspan="${CATS.length + 3}"><div class="empty">${icon('box')}등록된 원자재가 없습니다 — KDF 기준 원자재를 추가하세요</div></td></tr>`}</tbody>`; };
   const edit = m => { const isNew = !m; m = m ? { ...m } : { id: uid(), name: '', ...emptyR(), price: 0, note: '' };
     const md = App.modal({ title: isNew ? '원자재 추가' : '원자재 수정', body: `<div class="fgrid"><div class="field fspan2"><label>원자재명 *</label><input data-k="name" value="${esc(m.name)}"></div>${CATS.map(c => `<div class="field"><label>${c.label}</label><input data-k="${c.key}" type="number" step="any" value="${m[c.key] || 0}"></div>`).join('')}<div class="field"><label>단가 (원/kg)</label><input data-k="price" type="number" value="${m.price || 0}"></div><div class="field fspan2"><label>비고</label><input data-k="note" value="${esc(m.note || '')}"></div></div>`,
       foot: `${isNew ? '' : '<button class="btn danger" data-del style="margin-right:auto">삭제</button>'}<button class="btn" data-close>취소</button><button class="btn pri" data-ok>저장</button>` });
-    md.el.querySelector('[data-ok]').onclick = async () => { $$('[data-k]', md.el).forEach(el => m[el.dataset.k] = el.type === 'number' ? +el.value || 0 : el.value); if (!m.name.trim()) { App.toast('원자재명을 입력하세요', 'err'); return; } await App.DB.put('materials', m); md.close(); draw(); };
+    md.el.querySelector('[data-ok]').onclick = async () => { $$('[data-k]', md.el).forEach(el => m[el.dataset.k] = el.type === 'number' ? +el.value || 0 : el.value); if (!m.name.trim()) { App.toast('원자재명을 입력하세요', 'err'); return; } m.kdf = true; await App.DB.put('materials', m); md.close(); draw(); };
     const d = md.el.querySelector('[data-del]'); if (d) d.onclick = async () => { await App.DB.del('materials', m.id); md.close(); draw(); }; };
   $('#mt-t').onclick = e => { const tr = e.target.closest('tr[data-id]'); if (tr) edit(App.data.materials.find(m => m.id === tr.dataset.id)); };
   $('#mt-add').onclick = () => edit(null);
