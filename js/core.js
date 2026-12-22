@@ -76,6 +76,7 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
    warn = 내부규격(주의 기준): 넘으면 '주의' 표시만 하고 합격 처리, USL을 넘어야 불합격 (fixed 항목)
    noMinus = 마이너스 공차를 허용하지 않는 거래처 (쉼표 구분, 별칭 포함: Metro = Metroflor = HMTX = THD·홈디포)
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
+const HEAT_CURL = { id: 'hc', grp: '치수안정성', name: 'Heat Curl (변화량)', method: '가열 후 − 가열 전', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 };   // 자동 계산 항목 (Insp.cells)
 const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 Rev.1) 기준
   { id: 'vis', grp: '외관', name: '외관 (Visual Check)', method: 'Visual', mode: 'okng', ok: 'Accepted', ng: 'Rejected' },
   { id: 'thk', grp: '치수 Size', name: '두께 Thickness', method: '+0.13 / −0.10 mm', unit: 'mm', mode: 'nom', nomKey: 'thk', tolP: 0.13, tolM: 0.10, dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
@@ -87,8 +88,9 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   { id: 'gl', grp: '물성', name: '광택도 Surface Gloss', method: 'Gloss meter', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
   { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
   { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
-  { id: 'cu1', grp: '치수안정성', name: 'Curl (가열 전 재조정 후)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
-  { id: 'cu2', grp: '치수안정성', name: 'Curl (가열 후 24hr 재조정)', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
+  { id: 'cu1', grp: '치수안정성', name: '가열 전 Curl', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
+  { id: 'cu2', grp: '치수안정성', name: '가열 후 Curl', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
+  HEAT_CURL,
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
   { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
 ];
@@ -104,6 +106,15 @@ App.upgradeItems = S => {
   if (ver < 4) S.items = S.items.map(it => dc(it) ? { ...it, usl: 0.167, warn: 0.15 } : it);   // 규격 0.167% 초과 불합격, 내부규격 0.15% 초과 주의
   if (ver < 4) S.items = S.items.map(it => it.id === 'wl' ? { ...it, method: '-', tolP: 0.02, tolM: 0.02, noMinus: 'HMTX, 홈디포' } : it);   // 마모층 ±0.02mm, 지정 거래처는 마이너스 불가
   S.itemsVer = App.ITEMS_VER; return true;
+};
+/* 저장된 항목 설정에 Heat Curl(가열 전·후 차이)이 없으면 추가하고 Curl 이름을 정리.
+   예전 버전 앱이 올린 설정을 클라우드에서 받을 때도 적용하므로 버전 번호 대신 항목 유무로 판단한다. */
+App.ensureHeatCurl = S => {
+  if (!Array.isArray(S.items) || S.items.some(it => it.id === 'hc')) return false;
+  const old = { cu1: ['Curl (가열 전 재조정 후)', '가열 전 Curl'], cu2: ['Curl (가열 후 24hr 재조정)', '가열 후 Curl'] };
+  S.items = S.items.map(it => old[it.id] && it.name === old[it.id][0] ? { ...it, name: old[it.id][1] } : it);
+  const at = S.items.findIndex(it => it.id === 'cu2'); if (at < 0) return false;
+  S.items.splice(at + 1, 0, { ...HEAT_CURL }); return true;
 };
 
 /* ---------- 저장소: IndexedDB (사진 포함, 브라우저 저장) ---------- */
@@ -134,7 +145,8 @@ const DB = App.DB = {
     if (ver < 3) {   // 가열치수변화 저장값을 절대값으로 변환
       for (const r of App.data.reports) { let ch = false; ['dcl', 'dcw'].forEach(id => { if (r.vals && Array.isArray(r.vals[id])) r.vals[id] = r.vals[id].map(v => { if (v === '' || v == null || isNaN(+v) || +v >= 0) return v; ch = true; return String(Math.abs(+v)); }); }); if (ch) await tx('reports', 'readwrite', st => st.put(r)); }
     }
-    if (App.upgradeItems(App.data.settings)) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+    const upgraded = App.upgradeItems(App.data.settings), added = App.ensureHeatCurl(App.data.settings);
+    if (upgraded || added) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
     await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
