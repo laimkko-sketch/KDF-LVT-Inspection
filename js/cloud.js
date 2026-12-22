@@ -123,14 +123,16 @@ async function applyRow(r) {
         if (r.deleted || !r.data) return false;
         const keep = {}; LOCAL_ONLY.forEach(f => { if (App.data.settings[f] !== undefined) keep[f] = App.data.settings[f]; });
         App.data.settings = Object.assign({}, App.data.settings, r.data, keep);
+        App.upgradeItems(App.data.settings);   // 예전 버전 앱이 올린 설정이면 최신 기준으로
         App.ensureHeatCurl(App.data.settings);
         await App.DB.local.put('kv', { id: 'settings', value: App.data.settings });
+        await App.DB.rejudge();
       } else if (r.deleted) await App.DB.local.del('kv', r.id);
       else await App.DB.local.put('kv', { id: r.id, value: r.data });
     } else {
       const list = App.data[r.store];
       if (r.deleted || !r.data) { App.data[r.store] = list.filter(x => x.id !== r.id); await App.DB.local.del(r.store, r.id); }
-      else { const i = list.findIndex(x => x.id === r.id); if (i >= 0) list[i] = r.data; else list.push(r.data); await App.DB.local.put(r.store, r.data); }
+      else { if (r.store === 'reports') App.Insp.applyJudge(r.data); const i = list.findIndex(x => x.id === r.id); if (i >= 0) list[i] = r.data; else list.push(r.data); await App.DB.local.put(r.store, r.data); }
     }
     window.dispatchEvent(new CustomEvent('kdf-remote', { detail: { store: r.store, id: r.id } }));
     return true;

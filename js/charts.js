@@ -72,7 +72,7 @@ function histogram(o, W) {
   const v = o.values.filter(x => x != null && isFinite(x));
   if (v.length < 3) return noData(W, H);
   const mn = Math.min(...v), mx = Math.max(...v);
-  const specs = [o.lsl, o.usl, o.target].filter(x => x != null && isFinite(x));
+  const specs = [o.lsl, o.usl, o.target, o.warn].filter(x => x != null && isFinite(x));
   const lo0 = Math.min(mn, ...specs), hi0 = Math.max(mx, ...specs), pad = (hi0 - lo0) * 0.08 || Math.abs(hi0) * .05 || 1;
   const lo = lo0 - pad, hi = hi0 + pad;
   const k = o.bins || Math.max(5, Math.min(24, Math.round(Math.sqrt(v.length) * 1.3)));
@@ -91,7 +91,7 @@ function histogram(o, W) {
   const curve = (sdv, col, dash) => { if (!(sdv > 0)) return ''; let p = ''; for (let i = 0; i <= 80; i++) { const xv = lo + (hi - lo) * i / 80; const yy = v.length * bw * pdf((xv - mean) / sdv, sdv); p += (i ? 'L' : 'M') + x(xv).toFixed(1) + ',' + y(yy).toFixed(1); } return `<path ${dash ? 'class="fade"' : 'class="ln" pathLength="1"'} d="${p}" fill="none" stroke="${col}" stroke-width="2" ${dash ? 'stroke-dasharray="5 4"' : ''}/>`; };
   s += curve(o.sd, '#f08a4b') + (o.sdWithin ? curve(o.sdWithin, '#7c5cd6', true) : '');
   const vl = (val, lab, col) => val == null || !isFinite(val) ? '' : `<line x1="${x(val)}" x2="${x(val)}" y1="${m.t - 4}" y2="${H - m.b}" stroke="${col}" stroke-width="2" ${lab === 'Target' ? 'stroke-dasharray="4 3"' : ''}/><text x="${x(val)}" y="${m.t - 8}" text-anchor="middle" font-size="${fs(W)}" font-weight="800" fill="${col}">${lab}</text>`;
-  s += vl(o.lsl, 'LSL', '#e04f5f') + vl(o.usl, 'USL', '#e04f5f') + vl(o.target, 'Target', '#2f9d5a');
+  s += vl(o.warn, '주의', '#e0a21b') + vl(o.lsl, 'LSL', '#e04f5f') + vl(o.usl, 'USL', '#e04f5f') + vl(o.target, 'Target', '#2f9d5a');
   const sx = nice(lo, hi, W < 480 ? 4 : 7); sx.ticks.filter(t => t >= lo && t <= hi).forEach(t => { s += `<text x="${x(t)}" y="${H - m.b + 15}" text-anchor="middle" font-size="${fs(W) - .5}" fill="${TXT}">${dfmt(t, sx.step)}</text>`; });
   return wrap(W, H, s);
 }
@@ -169,11 +169,11 @@ function box(o, W) {
   const H = o.height || 260; const m = { l: 50, r: 14, t: 16, b: 30 };
   const gs = o.groups.filter(g => g.values.length);
   if (!gs.length) return noData(W, H);
-  const all = gs.flatMap(g => g.values).concat([o.lsl, o.usl].filter(v => v != null && isFinite(v)));
+  const all = gs.flatMap(g => g.values).concat([o.lsl, o.usl, o.warn].filter(v => v != null && isFinite(v)));
   const sc = nice(Math.min(...all), Math.max(...all), 5); const y = lin(sc.lo, sc.hi, H - m.b, m.t);
   const bwid = (W - m.l - m.r) / gs.length, x = i => m.l + bwid * (i + .5);
   let s = frame(W, H, m, y, sc.ticks, { yfmt: t => dfmt(t, sc.step) });
-  [['LSL', o.lsl], ['USL', o.usl]].forEach(([l, v]) => { if (v != null && isFinite(v)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="#e04f5f" stroke-dasharray="5 4"/><text x="${W - m.r}" y="${y(v) - 4}" text-anchor="end" font-size="${fs(W) - 1}" font-weight="700" fill="#e04f5f">${l}</text>`; });
+  [['LSL', o.lsl], ['USL', o.usl], ['주의', o.warn, '#e0a21b']].forEach(([l, v, col = '#e04f5f']) => { if (v != null && isFinite(v)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${col}" stroke-dasharray="5 4"/><text x="${W - m.r}" y="${y(v) - 4}" text-anchor="end" font-size="${fs(W) - 1}" font-weight="700" fill="${col}">${l}</text>`; });
   gs.forEach((g, i) => { const v = [...g.values].sort((a, b) => a - b); const q = p => window.SPC.quant(v, p);
     const q1 = q(.25), q2 = q(.5), q3 = q(.75), iqr = q3 - q1, lo = v.find(t => t >= q1 - 1.5 * iqr), hi = [...v].reverse().find(t => t <= q3 + 1.5 * iqr);
     const bw = Math.min(54, bwid * .5), c = PAL[i % PAL.length], cx = x(i), mean = window.SPC.mean(v);
@@ -258,7 +258,7 @@ function spark(o, W) {
 /* 반응형 마운트 — 컨테이너 폭에 맞춰 다시 그림 */
 const observers = new Set();
 function mount(el, fn, opts, anim = true) {
-  if (!el) return;
+  if (!el) return; el._w = 0;   // 같은 칸에 다른 항목을 그릴 때도 반드시 새로 그림
   const draw = () => { const w = Math.max(260, Math.round(el.clientWidth || 600)); if (el._w === w) return; el._w = w; el.innerHTML = fn(opts, w); };
   el.classList.add('chart'); if (anim) el.classList.add('anim'); draw();
   clearTimeout(el._at); el._at = setTimeout(() => el.classList.remove('anim'), 2600);
