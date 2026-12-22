@@ -74,6 +74,7 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
 /* ---------- 검사 항목 기본값 (설정에서 변경 가능) ----------
    mode: fixed = LSL/USL 고정, nom = 성적서의 기준치수(nomKey) ± tol, okng = 외관 판정
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
+const HEAT_CURL = { id: 'hc', grp: '치수안정성', name: 'Heat Curl (변화량)', method: '가열 후 − 가열 전', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 };   // 자동 계산 항목 (Insp.cells)
 const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 Rev.1) 기준
   { id: 'vis', grp: '외관', name: '외관 (Visual Check)', method: 'Visual', mode: 'okng', ok: 'Accepted', ng: 'Rejected' },
   { id: 'thk', grp: '치수 Size', name: '두께 Thickness', method: '+0.13 / −0.10 mm', unit: 'mm', mode: 'nom', nomKey: 'thk', tolP: 0.13, tolM: 0.10, dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
@@ -85,13 +86,23 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   { id: 'gl', grp: '물성', name: '광택도 Surface Gloss', method: 'Gloss meter', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
   { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
   { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
-  { id: 'cu1', grp: '치수안정성', name: 'Curl (가열 전 재조정 후)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
-  { id: 'cu2', grp: '치수안정성', name: 'Curl (가열 후 24hr 재조정)', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
+  { id: 'cu1', grp: '치수안정성', name: '가열 전 Curl', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
+  { id: 'cu2', grp: '치수안정성', name: '가열 후 Curl', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
+  HEAT_CURL,
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
   { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
 ];
 App.ITEMS_VER = 3;
 App.DEFAULT_ITEMS = DEFAULT_ITEMS;
+/* 저장된 항목 설정에 Heat Curl(가열 전·후 차이)이 없으면 추가하고 Curl 이름을 정리.
+   예전 버전 앱이 올린 설정을 클라우드에서 받을 때도 적용하므로 버전 번호 대신 항목 유무로 판단한다. */
+App.ensureHeatCurl = S => {
+  if (!Array.isArray(S.items) || S.items.some(it => it.id === 'hc')) return false;
+  const old = { cu1: ['Curl (가열 전 재조정 후)', '가열 전 Curl'], cu2: ['Curl (가열 후 24hr 재조정)', '가열 후 Curl'] };
+  S.items = S.items.map(it => old[it.id] && it.name === old[it.id][0] ? { ...it, name: old[it.id][1] } : it);
+  const at = S.items.findIndex(it => it.id === 'cu2'); if (at < 0) return false;
+  S.items.splice(at + 1, 0, { ...HEAT_CURL }); return true;
+};
 
 /* ---------- 저장소: IndexedDB (사진 포함, 브라우저 저장) ---------- */
 const DBNAME = 'kdf_lvt_v1';
@@ -124,6 +135,10 @@ const DB = App.DB = {
       for (const r of App.data.reports) { let ch = false; ['dcl', 'dcw'].forEach(id => { if (r.vals && Array.isArray(r.vals[id])) r.vals[id] = r.vals[id].map(v => { if (v === '' || v == null || isNaN(+v) || +v >= 0) return v; ch = true; return String(Math.abs(+v)); }); }); if (ch) await tx('reports', 'readwrite', st => st.put(r)); }
     }
     if (ver < App.ITEMS_VER) { App.data.settings.itemsVer = App.ITEMS_VER; await this.saveSettings(); }
+    if (App.ensureHeatCurl(App.data.settings)) {
+      await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+      for (const r of App.data.reports) { const j = App.Insp.judgeReport(r); if (j.result !== r.result || String(j.ngItems) !== String(r.ngItems)) { Object.assign(r, j); await tx('reports', 'readwrite', st => st.put(r)); } }   // 새 규격으로 판정 갱신 (이 기기에만 저장)
+    }
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
   async put(store, obj) {
