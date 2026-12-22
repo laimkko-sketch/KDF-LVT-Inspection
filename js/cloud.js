@@ -123,6 +123,7 @@ async function applyRow(r) {
         if (r.deleted || !r.data) return false;
         const keep = {}; LOCAL_ONLY.forEach(f => { if (App.data.settings[f] !== undefined) keep[f] = App.data.settings[f]; });
         App.data.settings = Object.assign({}, App.data.settings, r.data, keep);
+        App.ensureHeatCurl(App.data.settings);
         await App.DB.local.put('kv', { id: 'settings', value: App.data.settings });
       } else if (r.deleted) await App.DB.local.del('kv', r.id);
       else await App.DB.local.put('kv', { id: r.id, value: r.data });
