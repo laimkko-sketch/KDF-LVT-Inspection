@@ -73,6 +73,8 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
 
 /* ---------- 검사 항목 기본값 (설정에서 변경 가능) ----------
    mode: fixed = LSL/USL 고정, nom = 성적서의 기준치수(nomKey) ± tol, okng = 외관 판정
+   warn = 내부규격(주의 기준): 넘으면 '주의' 표시만 하고 합격 처리, USL을 넘어야 불합격 (fixed 항목)
+   noMinus = 마이너스 공차를 허용하지 않는 거래처 (쉼표 구분, 별칭 포함: Metro = Metroflor = HMTX = THD·홈디포)
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
 const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 Rev.1) 기준
   { id: 'vis', grp: '외관', name: '외관 (Visual Check)', method: 'Visual', mode: 'okng', ok: 'Accepted', ng: 'Rejected' },
@@ -80,18 +82,29 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   { id: 'len', grp: '치수 Size', name: '길이 Length', method: '≤0.15% (max 0.5mm)', unit: 'mm', mode: 'nom', nomKey: 'lenNom', tolKey: 'lenTol', dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
   { id: 'wid', grp: '치수 Size', name: '폭 Width', method: '≤0.10% (max 0.4mm)', unit: 'mm', mode: 'nom', nomKey: 'widNom', tolKey: 'widTol', dec: 2, pts: 3, ptl: ['Point1', 'Point2', 'Point3'] },
   { id: 'sq', grp: '치수 Size', name: '직각도 Squareness', method: 'any point ≤0.25mm', unit: 'mm', mode: 'fixed', lsl: null, usl: 0.25, dec: 2, pts: 4, ptl: ['Length Up', 'Length Down', 'Width Left', 'Width Right'] },
-  { id: 'wl', grp: '치수 Size', name: '마모층 Wear Layer', method: 'Nominal +0.13 / −0.0', unit: 'mm', mode: 'nom', nomKey: 'topT', tolP: 0.13, tolM: 0, dec: 3 },
+  { id: 'wl', grp: '치수 Size', name: '마모층 Wear Layer', method: '-', unit: 'mm', mode: 'nom', nomKey: 'topT', tolP: 0.02, tolM: 0.02, noMinus: 'HMTX, 홈디포', dec: 3 },
   { id: 'sg', grp: '물성', name: '비중 Specific Gravity', method: '-', unit: 'g/cm³', mode: 'fixed', lsl: null, usl: null, dec: 3 },
   { id: 'gl', grp: '물성', name: '광택도 Surface Gloss', method: 'Gloss meter', unit: 'GU', mode: 'fixed', lsl: null, usl: null, dec: 1 },
-  { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
-  { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.15, dec: 3 },
+  { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
+  { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
   { id: 'cu1', grp: '치수안정성', name: 'Curl (가열 전 재조정 후)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
   { id: 'cu2', grp: '치수안정성', name: 'Curl (가열 후 24hr 재조정)', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
   { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
 ];
-App.ITEMS_VER = 3;
+App.ITEMS_VER = 4;
 App.DEFAULT_ITEMS = DEFAULT_ITEMS;
+/* 예전 항목 설정을 최신 기준으로 올림. 기기에 저장된 설정과 클라우드에서 받은 설정 모두에 적용한다.
+   (클라우드로 다시 올리지는 않음: 오래 안 쓴 기기의 옛 설정이 최신 설정을 덮어쓰지 않도록) */
+App.upgradeItems = S => {
+  const ver = S.itemsVer || 1; if (ver >= App.ITEMS_VER) return false;
+  const dc = it => ['dcl', 'dcw'].includes(it.id);
+  if (ver < 2) S.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
+  if (ver < 3) S.items = S.items.map(it => dc(it) ? { ...it, abs: true, lsl: null } : it);   // 가열치수변화는 절대값(|%|)으로 판정·분석
+  if (ver < 4) S.items = S.items.map(it => dc(it) ? { ...it, usl: 0.167, warn: 0.15 } : it);   // 규격 0.167% 초과 불합격, 내부규격 0.15% 초과 주의
+  if (ver < 4) S.items = S.items.map(it => it.id === 'wl' ? { ...it, method: '-', tolP: 0.02, tolM: 0.02, noMinus: 'HMTX, 홈디포' } : it);   // 마모층 ±0.02mm, 지정 거래처는 마이너스 불가
+  S.itemsVer = App.ITEMS_VER; return true;
+};
 
 /* ---------- 저장소: IndexedDB (사진 포함, 브라우저 저장) ---------- */
 const DBNAME = 'kdf_lvt_v1';
@@ -118,13 +131,16 @@ const DB = App.DB = {
     App.data.settings = Object.assign({ items: DEFAULT_ITEMS, itemsVer: App.ITEMS_VER, pwHash: null, lockMin: 30, msCycle: 24, msCycleByClient: { HMTX: 12, '홈디포': 12 }, msWarn: 3, company: 'KDF' }, kv ? kv.value : {});
     if (!App.data.settings.msCyc2) { const S = App.data.settings; S.msCycle = 24; S.msCycleByClient = Object.assign({ HMTX: 12, '홈디포': 12 }, S.msCycleByClient || {}); S.msCyc2 = true; } /* 교체 검토 주기: HMTX·홈디포 12개월, 그 외 거래처 24개월 */
     const ver = App.data.settings.itemsVer || 1;
-    if (ver < 2) App.data.settings.items = JSON.parse(JSON.stringify(DEFAULT_ITEMS));
-    if (ver < 3) {   // 가열치수변화는 절대값(|%|)으로 판정·분석 — 항목 정의와 저장된 값 모두 변환
-      App.data.settings.items = App.data.settings.items.map(it => ['dcl', 'dcw'].includes(it.id) ? { ...it, abs: true, lsl: null, usl: it.usl ?? 0.15 } : it);
+    if (ver < 3) {   // 가열치수변화 저장값을 절대값으로 변환
       for (const r of App.data.reports) { let ch = false; ['dcl', 'dcw'].forEach(id => { if (r.vals && Array.isArray(r.vals[id])) r.vals[id] = r.vals[id].map(v => { if (v === '' || v == null || isNaN(+v) || +v >= 0) return v; ch = true; return String(Math.abs(+v)); }); }); if (ch) await tx('reports', 'readwrite', st => st.put(r)); }
     }
-    if (ver < App.ITEMS_VER) { App.data.settings.itemsVer = App.ITEMS_VER; await this.saveSettings(); }
+    if (App.upgradeItems(App.data.settings)) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+    await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  },
+  /* 저장된 성적서의 종합 판정을 현재 규격으로 맞춤 (기기 안에만 저장, 모든 기기가 같은 규격으로 각자 계산) */
+  async rejudge() {
+    for (const r of App.data.reports) if (App.Insp.applyJudge(r)) await tx('reports', 'readwrite', st => st.put(r));
   },
   async put(store, obj) {
     const list = App.data[store];
@@ -298,6 +314,7 @@ App.xlTable = function (wb, name, title, sub, headers, rows, opt = {}) {
     c.value = v == null || v === '' ? null : (typeof v === 'string' && numRe.test(v) && v.length < 15 && !/^0\d/.test(v)) ? +v : v;
     c.border = box; c.font = { size: 9.5 }; c.alignment = { vertical: 'middle', horizontal: typeof c.value === 'number' ? 'right' : 'left' };
     if (v === 'NG' || v === '불합격' || v === '부적합') c.font = { size: 9.5, bold: true, color: { argb: 'FFC4162A' } };
+    else if (v === '주의') c.font = { size: 9.5, bold: true, color: { argb: 'FFB06F00' } };
     else if (v === 'OK' || v === '합격') c.font = { size: 9.5, color: { argb: 'FF2F7D4A' } }; }); });
   headers.forEach((h, i) => { let w = String(h).split('\n').reduce((a, s) => Math.max(a, s.length * 1.6), 6); rows.slice(0, 400).forEach(r => { const s = r[i] == null ? '' : String(r[i]); w = Math.max(w, Math.min(42, [...s].reduce((a, ch) => a + (ch.charCodeAt(0) > 255 ? 1.8 : 1.05), 0))); }); ws.getColumn(i + 1).width = Math.min(44, w + 2); });
   if (rows.length) ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: headers.length } };

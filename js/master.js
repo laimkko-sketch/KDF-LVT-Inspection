@@ -499,8 +499,10 @@ App.routes.masters = { nav: 'masters', render: renderList };
 (function () {
 const { esc, $$ } = App;
 const nz = s => String(s ?? '').toLowerCase().replace(/[\s\-_.,·/()'"]+/g, '');
-const CLIENT_ALIAS = [['hmtx', 'metroflor', '메트로플로', 'aspecta', 'teknoflor'], ['홈디포', 'homedepot', 'thd']];
-const clientKey = c => { const n = nz(c); if (!n) return ''; const g = CLIENT_ALIAS.find(a => a.some(x => n === nz(x) || (nz(x).length > 3 && n.includes(nz(x))))); return g ? g[0] : n; };
+/* 같은 거래처의 여러 이름: Metro = Metroflor = HMTX = THD(홈디포). 짧은 이름은 단어가 정확히 같을 때만 (예: Metropolitan 은 다른 거래처) */
+const CLIENT_ALIAS = [['hmtx', 'metro', 'metroflor', 'metrofloor', '메트로', '메트로플로', 'aspecta', 'teknoflor', 'thd', '홈디포', '홈데포', 'homedepot']];
+const clientKey = c => { const n = nz(c); if (!n) return ''; const words = String(c).toLowerCase().split(/[\s\-_.,·/()'"]+/);
+  const g = CLIENT_ALIAS.find(a => a.some(x => n === x || words.includes(x) || (!['metro', '메트로', 'thd'].includes(x) && n.includes(x)))); return g ? g[0] : n; };
 function lev(a, b) { const m = a.length, n = b.length; if (!m || !n) return Math.max(m, n); let p = Array.from({ length: n + 1 }, (_, j) => j);
   for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; }
 const sim = (a, b) => { a = nz(a); b = nz(b); if (!a || !b) return 0; return 1 - lev(a, b) / Math.max(a.length, b.length); };
@@ -555,5 +557,5 @@ function cardHTML(m, opts = {}) {
 async function fillPhotos(root) {
   for (const el of $$('[data-msph]', root)) { const id = el.dataset.msph; if (!id) continue; const p = await App.DB.getPhoto(id); if (p) { el.innerHTML = `<img src="${p.thumb}" alt="">`; el.style.cursor = 'zoom-in'; el.onclick = () => App.lightbox(id); } }
 }
-Object.assign(App.MS, { match, check, cardHTML, fillPhotos });
+Object.assign(App.MS, { clientKey, match, check, cardHTML, fillPhotos });
 })();
