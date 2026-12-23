@@ -48,6 +48,13 @@ const icon = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="current
 App.icon = icon;
 /* 인라인 설비 이름: 배합표와 검사성적서가 같은 목록을 쓴다 */
 App.INLINE_MACHINES = ['인라인1호기(아산)', '인라인2호기(보령)', '인라인3호기(보령)', '인라인4호기(보령)'];
+/* 검사성적서의 공장명과 호기. '보령 2호기'처럼 한 값(machine)으로 저장해 목록, 출력, 분석이 그대로 쓴다 */
+App.PLANTS = { '아산': ['1호기'], '보령': ['2호기', '3호기', '4호기'] };
+App.splitMachine = v => {
+  const [plant, no = '', extra] = String(v || '').split(' ');
+  if (extra || !App.PLANTS[plant] || (no && !App.PLANTS[plant].includes(no))) return null;
+  return { plant, no };
+};
 
 /* ---------- KDF BI (원본 로고를 벡터로 재구성) ---------- */
 let gid = 0;
