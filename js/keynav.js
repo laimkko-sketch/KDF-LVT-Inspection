@@ -5,7 +5,7 @@
 'use strict';
 const App = window.App;
 const GRID = 'table, .heat-list, .fgrid';
-const CELL = 'input:not([type=file]):not([type=hidden]), select, textarea, button[data-heat]';
+const CELL = 'input:not([type=file]):not([type=hidden]):not([data-pub]), select, textarea, button[data-heat]';
 const cellsOf = g => [...g.querySelectorAll(CELL)].filter(e => !e.disabled && !e.readOnly && e.getClientRects().length);
 const rootOf = e => e.closest('.modal, #view');
 let last = null;   // 넓은 칸을 지나도 처음 열을 유지하기 위한 기준 { el, x }

@@ -145,6 +145,9 @@ table.sheet .lab{position:sticky;left:0;background:#fbfcfe;z-index:1;padding:8px
 table.sheet thead .lab{z-index:3;background:var(--navy);text-align:left}
 table.sheet .lab b{display:block;font-size:13px}
 table.sheet .lab small{color:var(--t3);font-size:11px}
+table.sheet .lab .pub{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;font-weight:700;color:var(--blue);cursor:pointer}
+table.sheet .lab .pub input{width:16px;height:16px;margin:0;accent-color:var(--blue);cursor:pointer}
+table.sheet .lab .pub-t{display:block}
 table.sheet td.in input,table.sheet td.in select{width:100%;min-width:74px;border:none;background:#fffbea;padding:10px 8px;text-align:center;outline:none;font-variant-numeric:tabular-nums;font-size:14px}
 table.sheet td.in select{background:#fffbea;text-align-last:center}
 table.sheet td.in input:focus,table.sheet td.in select:focus{background:#fff;box-shadow:inset 0 0 0 2px var(--blue)}
