@@ -121,11 +121,9 @@ App.Insp = { exportXlsx: (...a) => exportXlsx(...a), printReports: (...a) => pri
 let R = null;          // 편집 중 성적서
 function blank() {
   const last = JSON.parse(localStorage.getItem('kdf_last_insp') || '{}');
-  return { id: uid(), no: '', status: 'draft', date: today(), shift: '주간', client: last.client || '', product: '', ptn: '', lot: '', machine: REPORT_MACHINES.includes(last.machine) ? last.machine : '', prodMgr: '', emboss: '', msId: '',
+  return { id: uid(), no: '', status: 'draft', date: today(), shift: '주간', client: last.client || '', product: '', ptn: '', lot: '', machine: App.INLINE_MACHINES.includes(last.machine) ? last.machine : '', prodMgr: '', emboss: '', msId: '',
     thk: '', topT: '', widNom: '', widTol: '', lenNom: '', lenTol: '', n: 5, vals: {}, photos: [], inspector: last.inspector || '', reviewer: '', approver: '', remark: '', rev: 0 };
 }
-// 「호기 / 설비」 추천 목록: 이전 성적서 값이 아니라 이 고정 목록만 보여 준다 (직접 입력은 가능)
-const REPORT_MACHINES = ['1호기(아산)', '1호기(보령)', '2호기(보령)', '3호기(보령)'];
 function datalist(id, key) { const set = [...new Set(App.data.reports.map(r => r[key]).filter(Boolean))].slice(0, 80); return `<datalist id="${id}">${set.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; }
 
 function renderForm(view, params) {
@@ -148,13 +146,13 @@ function renderForm(view, params) {
       ${f('product', '제품명', 'list="dl-product" placeholder="예) Bevel LVT"')}
       ${f('ptn', 'PTN No.', 'list="dl-ptn" placeholder="AW-"')}
       ${f('lot', 'PO / LOT No.', 'placeholder="PO-"')}
-      ${f('machine', '호기 / 설비', 'list="dl-machine" placeholder="예) ' + REPORT_MACHINES[0] + '"')}
+      ${f('machine', '호기 / 설비', 'list="dl-machine" placeholder="예) ' + App.INLINE_MACHINES[0] + '"')}
       ${f('prodMgr', '생산담당자', 'list="dl-prod" placeholder="생산 담당 성명"')}
       ${f('emboss', '엠보', 'placeholder="예) 세미와일드"')}
       <div class="field fspan2"><label>마스터 샘플 연결</label><select data-k="msId"><option value="">선택 안 함</option>${msOpts}</select></div>
     </div>
     <div id="ms-sug"></div>
-    ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}<datalist id="dl-machine">${REPORT_MACHINES.map(m => `<option value="${esc(m)}">`).join('')}</datalist>${datalist('dl-prod', 'prodMgr')}
+    ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}<datalist id="dl-machine">${App.INLINE_MACHINES.map(m => `<option value="${esc(m)}">`).join('')}</datalist>${datalist('dl-prod', 'prodMgr')}
   </div></div>
 
   <div class="card"><div class="card-h"><h3>제품 규격</h3><span class="hint" id="spec-str"></span></div><div class="card-b">

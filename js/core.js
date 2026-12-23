@@ -45,6 +45,8 @@ const I = {
 };
 const icon = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[k] || ''}</svg>`;
 App.icon = icon;
+/* 인라인 설비 이름: 배합표와 검사성적서가 같은 목록을 쓴다 */
+App.INLINE_MACHINES = ['인라인1호기(아산)', '인라인2호기(보령)', '인라인3호기(보령)', '인라인4호기(보령)'];
 
 /* ---------- KDF BI (원본 로고를 벡터로 재구성) ---------- */
 let gid = 0;
