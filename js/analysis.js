@@ -37,8 +37,7 @@ function render(view) {
     `<button class="btn" id="b-axlsx">${icon('down')}<span class="lbl">분석 엑셀</span></button><button class="btn pri" id="b-aprint">${icon('print')}<span class="lbl">분석 보고서 PDF</span></button>`);
   const done = App.data.reports.filter(r => r.status === 'done');
   /* 호기는 아직 데이터가 없어도 공장별 목록을 항상 먼저 보여 준다 */
-  const machines = Object.entries(App.PLANTS).flatMap(([p, l]) => l.map(m => `${p} ${m}`));
-  const uniq = k => [...new Set([...(k === 'machine' ? machines : []), ...done.map(r => r[k]).filter(Boolean).sort()])];
+  const uniq = k => [...new Set([...(k === 'machine' ? App.INLINE_MACHINES : []), ...done.map(r => r[k]).filter(Boolean).sort()])];
   const sel = (id, label, k) => `<select class="inp" id="${id}"><option value="">${label}</option>${uniq(k).map(v => `<option ${S[id.slice(2)] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
   const nums = App.Insp.items().filter(i => i.mode !== 'okng');
   if (!nums.find(i => i.id === S.item)) S.item = nums[0]?.id;

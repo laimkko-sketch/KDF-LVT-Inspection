@@ -46,25 +46,24 @@ const I = {
 };
 const icon = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[k] || ''}</svg>`;
 App.icon = icon;
-/* 인라인 설비 이름: 배합표와 검사성적서가 같은 목록을 쓴다 */
-App.INLINE_MACHINES = ['인라인1호기(아산)', '인라인2호기(보령)', '인라인3호기(보령)', '인라인4호기(보령)'];
-/* 검사성적서의 공장명과 호기. '보령 2호기'처럼 한 값(machine)으로 저장해 목록, 출력, 분석이 그대로 쓴다 */
-App.PLANTS = { '아산': ['1호기'], '보령': ['2호기', '3호기', '4호기'] };
+/* 설비 이름은 모든 화면과 출력물에서 '(보령)인라인2호기' 형식 하나로 쓴다.
+   성적서는 공장명과 호기를 따로 고르고(App.PLANTS), 배합표는 전체 설비(App.MACHINES)에서 고른다 */
+App.PLANTS = { '아산': ['인라인1호기'], '보령': ['인라인2호기', '인라인3호기', '인라인4호기'] };
+App.joinMachine = (plant, no) => plant ? `(${plant})${no || ''}` : '';
+App.INLINE_MACHINES = Object.entries(App.PLANTS).flatMap(([p, l]) => l.map(m => App.joinMachine(p, m)));
+App.MACHINES = [...App.INLINE_MACHINES, '(아산)중하지1호기', '(보령)중하지2호기', '(보령)중하지3호기', '(아산)투명1호기', '(보령)투명2호기'];
 App.splitMachine = v => {
-  const [plant, no = '', extra] = String(v || '').split(' ');
-  if (extra || !App.PLANTS[plant] || (no && !App.PLANTS[plant].includes(no))) return null;
-  return { plant, no };
+  const [, plant, no] = /^\((.+?)\)(.*)$/.exec(String(v || '')) || [];
+  return App.PLANTS[plant] && (!no || App.PLANTS[plant].includes(no)) ? { plant, no } : null;
 };
-/* 예전 호기 이름 → 지금 이름 (2026-12-23 사용자 확인: 옛 1호기와 1라인 (보령공장) = 보령 2호기, 옛 2호기 = 보령 3호기).
-   모든 기기가 읽을 때 같은 표로 각자 바꾸고, 원래 이름은 machineOld에 남긴다 */
-App.OLD_MACHINES = {
-  '1라인 (보령공장)': '보령 2호기', '1호기': '보령 2호기', '2호기': '보령 3호기',
-  '인라인1호기(아산)': '아산 1호기', '인라인2호기(보령)': '보령 2호기', '인라인3호기(보령)': '보령 3호기', '인라인4호기(보령)': '보령 4호기',
-};
-App.fixMachine = r => {
-  const old = String(r.machine || '').trim();
-  if (!Object.hasOwn(App.OLD_MACHINES, old)) return false;
-  r.machineOld = old; r.machine = App.OLD_MACHINES[old];
+/* 예전 이름 → 지금 이름 (2026-12-23 사용자 확인). 모든 기기가 읽을 때 같은 규칙으로 각자 바꾸고,
+   원래 이름은 machineOld에 남긴다. '인라인2호기(보령)'처럼 공장명이 뒤에 붙은 이름은 순서만 바꾼다 */
+App.OLD_MACHINES = { '1라인 (보령공장)': '(보령)인라인2호기', '1호기': '(보령)인라인2호기', '2호기': '(보령)인라인3호기', '아산공장': '(아산)인라인1호기' };
+App.fixMachine = x => {
+  const old = String(x.machine || '').trim();
+  const name = Object.hasOwn(App.OLD_MACHINES, old) ? App.OLD_MACHINES[old] : old.replace(/^((?:인라인|중하지|투명)\d호기)\((아산|보령)\)$/, '($2)$1');
+  if (name === old) return false;
+  x.machineOld = old; x.machine = name;
   return true;
 };
 
@@ -181,6 +180,7 @@ const DB = App.DB = {
     }
     const upgraded = App.upgradeItems(App.data.settings), heat = App.ensureHeatCurl(App.data.settings), cold = App.ensureColdCurl(App.data.settings);
     if (upgraded || heat || cold) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+    for (const f of App.data.formulas) if (App.fixMachine(f)) await tx('formulas', 'readwrite', st => st.put(f));
     await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },

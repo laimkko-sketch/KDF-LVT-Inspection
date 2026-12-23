@@ -257,7 +257,7 @@ function bindMachine(view) {
     no.value = sel;
     help.textContent = old && !plant.value ? `기존 입력: ${old}` : '';
   };
-  const set = () => { R.machine = val.value = plant.value ? [plant.value, no.value].filter(Boolean).join(' ') : old; };
+  const set = () => { R.machine = val.value = plant.value ? App.joinMachine(plant.value, no.value) : old; };
   plant.value = cur ? cur.plant : '';
   fill(cur ? cur.no : '');
   plant.onchange = () => { const list = App.PLANTS[plant.value] || []; fill(list.length === 1 ? list[0] : ''); set(); };
