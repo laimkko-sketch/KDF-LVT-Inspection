@@ -77,6 +77,7 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
 /* ---------- 검사 항목 기본값 (설정에서 변경 가능) ----------
    mode: fixed = LSL/USL 고정, nom = 성적서의 기준치수(nomKey) ± tol, okng = 외관 판정
    warn = 내부규격(주의 기준): 넘으면 '주의' 표시만 하고 합격 처리, USL을 넘어야 불합격 (fixed 항목)
+   avgUsl = 시료 평균의 상한: 개별값(USL)과 따로 판정하고 하나라도 넘으면 불합격 (fixed 항목)
    noMinus = 마이너스 공차를 허용하지 않는 거래처 (쉼표 구분, 별칭 포함: Metro = Metroflor = HMTX = THD·홈디포)
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
 const HEAT_CURL = { id: 'hc', grp: '치수안정성', name: 'Heat Curl (변화량)', method: '가열 후 − 가열 전', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 };   // 자동 계산 항목 (Insp.cells)
@@ -98,9 +99,9 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   { id: 'cu2', grp: '치수안정성', name: '가열 후 Curl', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
   HEAT_CURL,
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
-  { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914 (≤8.0)', unit: '%', mode: 'fixed', lsl: null, usl: 8.0, dec: 2 },
+  { id: 'ri24', grp: '잔류압입', name: '잔류압입률 24hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: 10, avgUsl: 8, dec: 2 },
 ];
-App.ITEMS_VER = 4;
+App.ITEMS_VER = 5;
 App.DEFAULT_ITEMS = DEFAULT_ITEMS;
 /* 예전 항목 설정을 최신 기준으로 올림. 기기에 저장된 설정과 클라우드에서 받은 설정 모두에 적용한다.
    (클라우드로 다시 올리지는 않음: 오래 안 쓴 기기의 옛 설정이 최신 설정을 덮어쓰지 않도록) */
@@ -111,6 +112,7 @@ App.upgradeItems = S => {
   if (ver < 3) S.items = S.items.map(it => dc(it) ? { ...it, abs: true, lsl: null } : it);   // 가열치수변화는 절대값(|%|)으로 판정·분석
   if (ver < 4) S.items = S.items.map(it => dc(it) ? { ...it, usl: 0.167, warn: 0.15 } : it);   // 규격 0.167% 초과 불합격, 내부규격 0.15% 초과 주의
   if (ver < 4) S.items = S.items.map(it => it.id === 'wl' ? { ...it, method: '-', tolP: 0.02, tolM: 0.02, noMinus: 'HMTX, 홈디포' } : it);   // 마모층 ±0.02mm, 지정 거래처는 마이너스 불가
+  if (ver < 5) S.items = S.items.map(it => it.id === 'ri24' ? { ...it, method: it.method === 'ASTM F1914 (≤8.0)' ? 'ASTM F1914' : it.method, usl: 10, avgUsl: 8 } : it);   // 잔류압입률 24hr: 평균 8% 이하, 개별 10% 이하
   S.itemsVer = App.ITEMS_VER; return true;
 };
 /* 저장된 항목 설정에 Heat Curl(가열 전·후 차이)이 없으면 추가하고 Curl 이름을 정리.
