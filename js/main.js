@@ -183,7 +183,7 @@ async function makeDemo() {
   let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
   const nrm = (m, s) => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return m + s * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const specs = [{ thk: 2.0, topT: 0.15, widNom: 177.8, lenNom: 1219.2, product: 'Mocha Ember', ptn: 'C2358112D' }, { thk: 2.5, topT: 0.3, widNom: 177.8, lenNom: 1219.2, product: 'Natural Oak', ptn: 'C2402215A' }, { thk: 3.0, topT: 0.5, widNom: 228.6, lenNom: 1524, product: 'Grey Ash', ptn: 'C2511307B' }];
-  const clients = ['SHAW', 'NFD', 'MOHAWK'], machines = ['IN-LINE 1호기', 'IN-LINE 2호기'], names = ['김검사', '이품질', '박현장'];
+  const clients = ['SHAW', 'NFD', 'MOHAWK'], machines = ['보령 2호기', '보령 3호기'], names = ['김검사', '이품질', '박현장'];
   const ms = { id: uid(), demo: true, code: 'MS-DEMO-001', product: 'Mocha Ember', ptn: 'C2358112D', client: 'Metroflor', color: 'Mocha Ember', estDate: App.addMonths(today(), -22), location: '품질실 A-1', manager: '김검사', photos: [], lends: [], checks: [0, 1, 2, 3, 4, 5].map(i => ({ id: uid(), date: App.addMonths(today(), -6 + i), by: '김검사', dE: (0.3 + rnd() * 0.5).toFixed(2), look: '양호', judge: '적합' })) };
   await App.DB.put('masters', ms);
   await App.DB.put('masters', { id: uid(), demo: true, code: 'MS-DEMO-002', product: 'Bevel LVT 3.0T', ptn: 'AW-3105', client: 'NFD', color: 'Grey Ash', estDate: App.addMonths(today(), -5), location: '품질실 A-2', manager: '이품질', photos: [], lends: [], checks: [] });

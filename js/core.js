@@ -55,6 +55,18 @@ App.splitMachine = v => {
   if (extra || !App.PLANTS[plant] || (no && !App.PLANTS[plant].includes(no))) return null;
   return { plant, no };
 };
+/* 예전 호기 이름 → 지금 이름 (2026-12-23 사용자 확인: 옛 1호기 = 보령 2호기, 옛 2호기 = 보령 3호기).
+   모든 기기가 읽을 때 같은 표로 각자 바꾸고, 원래 이름은 machineOld에 남긴다 */
+App.OLD_MACHINES = {
+  '1호기': '보령 2호기', '2호기': '보령 3호기',
+  '인라인1호기(아산)': '아산 1호기', '인라인2호기(보령)': '보령 2호기', '인라인3호기(보령)': '보령 3호기', '인라인4호기(보령)': '보령 4호기',
+};
+App.fixMachine = r => {
+  const old = String(r.machine || '').trim();
+  if (!Object.hasOwn(App.OLD_MACHINES, old)) return false;
+  r.machineOld = old; r.machine = App.OLD_MACHINES[old];
+  return true;
+};
 
 /* ---------- KDF BI (원본 로고를 벡터로 재구성) ---------- */
 let gid = 0;
@@ -172,9 +184,9 @@ const DB = App.DB = {
     await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
-  /* 저장된 성적서의 종합 판정을 현재 규격으로 맞춤 (기기 안에만 저장, 모든 기기가 같은 규격으로 각자 계산) */
+  /* 저장된 성적서의 종합 판정과 호기 이름을 현재 기준으로 맞춤 (기기 안에만 저장, 모든 기기가 같은 규격으로 각자 계산) */
   async rejudge() {
-    for (const r of App.data.reports) if (App.Insp.applyJudge(r)) await tx('reports', 'readwrite', st => st.put(r));
+    for (const r of App.data.reports) { const renamed = App.fixMachine(r); if (App.Insp.applyJudge(r) || renamed) await tx('reports', 'readwrite', st => st.put(r)); }
   },
   async put(store, obj) {
     const list = App.data[store];
