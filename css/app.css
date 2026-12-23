@@ -554,9 +554,11 @@ table.t td.alert{color:#c4162a;font-weight:650}
 .proc-doc p{margin:.45em 0}
 .proc-doc table{border-collapse:collapse;width:100%;margin:10px 0;font-size:13px}
 .proc-doc td,.proc-doc th{border:1px solid #c9d1de;padding:6px 8px;vertical-align:top}
-.proc-doc tr:first-child td{background:#f2f5fa;font-weight:600}
+.proc-doc th,.proc-doc tr:first-child td{background:#f2f5fa;font-weight:600}
+.proc-doc thead+tbody tr:first-child td{background:none;font-weight:inherit}
 .proc-doc img{max-width:100%;height:auto}
 .proc-doc ul,.proc-doc ol{padding-left:1.4em}
+.proc-doc ol{padding-left:2em}
 .proc-doc.print{font-size:10.5px;line-height:1.55;max-width:none}
 .proc-doc.print td{padding:3px 5px}
 

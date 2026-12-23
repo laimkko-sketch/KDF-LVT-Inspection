@@ -7,6 +7,7 @@
 'use strict';
 const { $, esc, icon } = App;
 const URL_ = 'assets/doc/qp-qc-01.enc.json';
+const DOC = { no: 'KDF-QP-QC-01', rev: 'Rev.2', est: '2026-11-17', revised: '2026-12-22' };   // 개정 시 암호화 파일과 함께 갱신
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let pack = null, html = null;
 async function getPack() { if (!pack) { const r = await fetch(URL_, { cache: 'no-cache' }); if (!r.ok) throw new Error('절차서 파일을 불러오지 못했습니다'); pack = await r.json(); } return pack; }
@@ -44,20 +45,20 @@ async function download() {
 function card() {
   return `<div class="card proc-card"><div class="card-b"><div class="proc-row">
     <div class="proc-ic">${icon('book')}</div>
-    <div style="flex:1;min-width:220px"><div class="proc-no">KDF-QP-QC-01 · Rev.0 · 제정 2026-11-17 · 품질관리부</div><h3 style="margin:2px 0 4px">마스터 샘플 보관·관리 절차서</h3>
+    <div style="flex:1;min-width:220px"><div class="proc-no">${DOC.no} · ${DOC.rev} · 제정 ${DOC.est} · 개정 ${DOC.revised} · 품질관리부</div><h3 style="margin:2px 0 4px">마스터 샘플 보관·관리 절차서</h3>
       <div class="muted" style="font-size:12.5px;line-height:1.55">등록 · 라벨링 · 보관 · 출납 · 점검 · 교체 기준 — 이 관리대장(QF-01)은 본 절차서에 따라 운영합니다.</div></div>
     <div class="btns"><a class="btn pri" href="#/procedure">${icon('book')} 절차서 보기</a><button class="btn" data-proc-dl>${icon('down')} 원본 다운로드 (.docx)</button></div>
   </div></div></div>`;
 }
 function bind(root) { const b = root.querySelector('[data-proc-dl]'); if (b) b.onclick = download; }
 async function render(view) {
-  App.setHeader('마스터 샘플 보관·관리 절차서', 'KDF-QP-QC-01 · Rev.0', `<a class="btn" href="#/masters">${icon('tag')}<span class="lbl">관리대장</span></a><button class="btn" id="pr-dl">${icon('down')}<span class="lbl">원본 다운로드</span></button><button class="btn pri" id="pr-print">${icon('print')}<span class="lbl">인쇄 · PDF</span></button>`);
+  App.setHeader('마스터 샘플 보관·관리 절차서', `${DOC.no} · ${DOC.rev}`, `<a class="btn" href="#/masters">${icon('tag')}<span class="lbl">관리대장</span></a><button class="btn" id="pr-dl">${icon('down')}<span class="lbl">원본 다운로드</span></button><button class="btn pri" id="pr-print">${icon('print')}<span class="lbl">인쇄 · PDF</span></button>`);
   view.innerHTML = `<div class="card"><div class="card-b"><div class="imp-busy"><span class="spin"></span> 문서 여는 중…</div></div></div>`;
   $('#pr-dl').onclick = download;
   const h = await getHTML();
   if (!h) { view.innerHTML = `<div class="card"><div class="empty">${icon('book')}문서를 열려면 초기 사이트 비밀번호가 필요합니다<br><button class="btn pri" style="margin-top:12px" id="pr-retry">다시 시도</button></div></div>`; $('#pr-retry').onclick = () => App.route(); return; }
   view.innerHTML = `<div class="card"><div class="card-b"><article class="proc-doc">${h}</article></div></div>`;
-  $('#pr-print').onclick = () => App.print(App.docHTML({ title: '마스터 샘플 보관·관리 절차서', sub: 'KDF-QP-QC-01 · Rev.0', no: '제정 2026-11-17<br>품질관리부', cls: 'flow', body: `<article class="proc-doc print">${h}</article>` }));
+  $('#pr-print').onclick = () => App.print(App.docHTML({ title: '마스터 샘플 보관·관리 절차서', sub: `${DOC.no} · ${DOC.rev}`, no: `제정 ${DOC.est} · 개정 ${DOC.revised}<br>품질관리부`, cls: 'flow', body: `<article class="proc-doc print">${h}</article>` }));
 }
 App.Proc = { card, bind, tryPassword, download };
 App.routes.procedure = { nav: 'masters', render };
