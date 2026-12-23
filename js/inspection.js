@@ -13,12 +13,24 @@ const cells = (r, it) => it.id === 'hc' ? heatCurl(r, it) : (r.vals?.[it.id] || 
 
 /* ---------- 가열 전·후 ----------
    가열치수변화: r.raw[항목] = { b: [가열 전], a: [가열 후] } (시료 × 위치 3곳, mm). 변화율(%)은 r.vals 에 저장.
-   Heat Curl: 저장하지 않고 가열 후 Curl − 가열 전 Curl 로 항상 계산 (예전 성적서에도 표시됨) */
-const HEAT = { dcl: { t: '길이 Length', nom: 'lenNom', pos: ['AB', 'EF', 'CD'] }, dcw: { t: '폭 Width', nom: 'widNom', pos: ['AC', 'GH', 'BD'] } };
-const HP = 3, CURL = ['cu1', 'cu2'];
+   가열 전 치수는 길이·폭 측정값과 같은 측정이므로 r.vals[to] 의 Point1~3에도 자동으로 넣는다.
+   Curl: r.cu = { b: [가열 전], a: [가열 후] } (시료 × End·Side, mm). r.vals.cu1(상온 = 가열 전)·cu2(가열 후)에는 둘 중 절대값이 큰 값을 저장.
+   Heat Curl: 저장하지 않고 End·Side 각각의 가열 후 − 가열 전 중 절대값이 큰 값으로 항상 계산.
+   r.cu 가 없는 예전 성적서는 저장된 cu1·cu2 값의 차이로 계산 */
+const HEAT = { dcl: { t: '길이 Length', nom: 'lenNom', to: 'len', pos: ['AB', 'EF', 'CD'] }, dcw: { t: '폭 Width', nom: 'widNom', to: 'wid', pos: ['AC', 'GH', 'BD'] } };
+const HP = 3, CURL = ['cu1', 'cu2'], CPT = ['End', 'Side'], CP = CPT.length;
+const AUTO = Object.fromEntries(Object.entries(HEAT).map(([k, h]) => [h.to, k]));   // 자동입력 항목 → 원본(가열 전)이 있는 항목
+/* 절대값이 가장 큰 것 (같으면 앞의 것) */
+const worst = (l, f = x => x) => l.reduce((m, x) => m == null || Math.abs(f(x)) > Math.abs(f(m)) + 1e-9 ? x : m, null);
+/* 시료 1개의 End·Side 가열 전·후 값과 변화량 */
+function curlPts(r, s) {
+  const at = (k, p) => num(r.cu?.[k]?.[s * CP + p]);
+  const ps = CPT.map((_, p) => { const b = at('b', p), a = at('a', p); return { b, a, d: a != null && b != null ? +(a - b).toFixed(6) : null }; });
+  return { ps, any: ps.some(x => x.b != null || x.a != null), miss: ps.some(x => x.d == null) };
+}
 function heatCurl(r, it) {
   const b = r.vals?.cu1 || [], a = r.vals?.cu2 || [];
-  return Array.from({ length: r.n }, (_, i) => { const x = num(b[i]), y = num(a[i]); return x == null || y == null ? '' : (+(y - x).toFixed(6)).toFixed(it.dec ?? 2).replace(/^-(0\.?0*)$/, '$1'); });
+  return Array.from({ length: r.n }, (_, i) => { const x = num(b[i]), y = num(a[i]), c = curlPts(r, i), d = c.any ? worst(c.ps.map(p => p.d).filter(v => v != null)) : x == null || y == null ? null : y - x; return d == null ? '' : (+d.toFixed(6)).toFixed(it.dec ?? 2).replace(/^-(0\.?0*)$/, '$1'); });
 }
 /* 시료 1개의 가열 전·후 평균과 변화율. 전·후가 모두 있는 위치만 계산 */
 function heatOf(r, id, s) {
@@ -34,6 +46,10 @@ const sgn = (v, d) => v == null ? '' : (+v.toFixed(d) > 0 ? '+' : '') + (+v.toFi
 /* 상세·출력용: 변화율 아래에 붙는 가열 전·후 평균 행 */
 function heatRows(r, it) {
   if (RI[it.id]) return riRows(r, it);
+  if (it.id === 'hc' || CURL.includes(it.id)) {
+    const c = Array.from({ length: r.n }, (_, s) => curlPts(r, s)), k = { cu1: 'b', cu2: 'a', hc: 'd' }[it.id]; if (!c.some(x => x.ps.some(p => p[k] != null))) return [];
+    return CPT.map((l, p) => [l, c.map(x => x.ps[p][k] == null ? '' : k === 'd' ? sgn(x.ps[p].d, it.dec ?? 2) : x.ps[p][k].toFixed(it.dec ?? 2).replace('-', '−'))]);
+  }
   if (!HEAT[it.id]) return [];
   const h = Array.from({ length: r.n }, (_, s) => heatOf(r, it.id, s)); if (!h.some(x => x.any)) return [];
   return [['가열 전 (mm)', h.map(x => x.b == null ? '' : x.b.toFixed(2))], ['가열 후 (mm)', h.map(x => x.a == null ? '' : x.a.toFixed(2))], ['변화량 (mm)', h.map(x => sgn(x.d, 2))]];
@@ -54,7 +70,7 @@ function riRows(r, it) {
   return [['초기 두께 (mm)', h.map(x => thkText(x.a))], [RI[it.id].t + ' (mm)', h.map(x => thkText(x.b))]];
 }
 /* 측정 원본 행이 붙는 항목에서 결과값 행의 이름 */
-const rateName = it => RI[it.id] ? '압입률' : '변화율';
+const rateName = (it, u = '') => it.id === 'hc' || CURL.includes(it.id) ? '큰 값' : (RI[it.id] ? '압입률' : '변화율') + u;
 
 /* ---------- 규격 / 판정 ---------- */
 /* 마이너스 공차를 허용하지 않는 거래처인지 */
@@ -94,7 +110,7 @@ function specText(it, sp) {
   if (sp.lsl != null) return `≥ ${f(sp.lsl)}`;
   return '참고값';
 }
-const warnText = (it, sp) => sp && sp.warn != null ? `내부 ${sp.warn} 초과 주의` : '';
+const warnText = (it, sp) => sp && sp.warn != null ? `내부 ${it.warnAbs ? '±' : ''}${sp.warn} 초과 주의` : '';
 function judgeVal(it, v, sp) {
   if (v == null || v === '') return null;
   if (it.mode === 'okng') return v === it.ng ? false : (v === it.ok ? true : null);
@@ -104,7 +120,7 @@ function judgeVal(it, v, sp) {
   return (sp.lsl == null && sp.usl == null) ? null : true;
 }
 /* 주의: 규격(USL)은 만족하지만 내부규격(warn)을 넘은 값. 판정은 합격 */
-const isWarn = (it, v, sp) => { if (!sp || sp.warn == null || judgeVal(it, v, sp) === false) return false; let x = num(v); if (x == null) return false; if (it.abs) x = Math.abs(x); return x > sp.warn + 1e-12; };
+const isWarn = (it, v, sp) => { if (!sp || sp.warn == null || judgeVal(it, v, sp) === false) return false; let x = num(v); if (x == null) return false; if (it.abs || it.warnAbs) x = Math.abs(x); return x > sp.warn + 1e-12; };
 const judgeText = (it, v, sp) => { const j = judgeVal(it, v, sp); return j === false ? 'NG' : isWarn(it, v, sp) ? '주의' : j === true ? 'OK' : ''; };
 /* 시료 평균 기준(avgUsl)을 넘었는지. 화면에 보이는 자릿수로 반올림한 평균으로 판정 */
 const avgNg = (r, it, sp) => { if (!sp || sp.avgUsl == null) return false; const v = numVals(r, it.id); return v.length > 0 && +SPC.mean(v).toFixed(it.dec ?? 3) > sp.avgUsl + 1e-12; };
@@ -192,7 +208,7 @@ function renderForm(view, params) {
     <div class="help muted" style="font-size:11.5px;margin-top:8px">KDF 기준: 두께 +0.13/−0.10mm, 마모층(상지) ±0.02mm(HMTX·홈디포는 마이너스 불가, +0.02/−0.00). 길이 공차는 기준의 0.15%(최대 0.5mm), 폭은 0.10%(최대 0.4mm)로 자동 계산되며 직접 수정할 수 있습니다.</div>
   </div></div>
 
-  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 아래 칸 · Tab 옆 칸 · 가열치수변화, Heat Curl, 잔류압입률은 칸을 누르면 측정값 입력창이 열립니다</span><div class="sp"></div>
+  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 아래 칸 · Tab 옆 칸 · <span class="auto-t">파란 칸</span>은 가열 전 값이 자동 입력되는 칸 · 가열치수변화, Curl, 잔류압입률은 칸을 누르면 측정값 입력창이 열립니다</span><div class="sp"></div>
       <span style="font-size:12px;color:var(--t2);font-weight:650">시료 수</span>
       <select class="inp" id="n-sel" style="width:auto;padding:6px 10px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<option ${i === R.n ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
     <div class="card-b" style="padding:12px"><div class="sheet-wrap"><table class="sheet" id="sheet"></table></div></div></div>
@@ -270,16 +286,16 @@ function buildSheet() {
   const n = R.n; let grp = null;
   let h = `<thead><tr><th class="lab">항목 / 규격</th>${Array.from({ length: n }, (_, i) => `<th>Sample ${i + 1}</th>`).join('')}<th>X̄ · 판정</th></tr></thead><tbody>`;
   items().forEach(it => {
-    if (CURL.includes(it.id) && itemById('hc')) return;   // 가열 전·후 Curl은 Heat Curl 칸의 입력창에서 입력
+    if (it.id === 'cu2' && itemById('hc')) return;   // 가열 후 Curl은 Heat Curl 칸의 입력창에서 입력
     if (it.grp !== grp) { grp = it.grp; h += `<tr class="grp"><td class="lab" style="background:#eef2f9">${esc(grp)}</td><td colspan="${n + 1}"></td></tr>`; }
     const sp = specOf(it, R); const vals = R.vals[it.id] || []; const pp = P(it);
     for (let p = 0; p < pp; p++) {
-      h += `<tr data-it="${it.id}" data-p="${p}"><td class="lab">${p === 0 ? `<b>${esc(it.name)}</b><small>${esc(specText(it, sp))} ${it.unit ? esc(it.unit) : ''}</small>${warnText(it, sp) ? `<small class="warn-t" style="display:block">${esc(warnText(it, sp))}</small>` : ''}${it.internal ? `<label class="pub"><input type="checkbox" data-pub="${it.id}" ${R.pub?.[it.id] ? 'checked' : ''}>성적서 공개</label><small class="pub-t"></small>` : ''}` : ''}${pp > 1 ? `<small style="display:block;color:var(--blue);font-weight:700">${esc(ptLabel(it, p))}</small>` : ''}</td>`;
+      h += `<tr data-it="${it.id}" data-p="${p}"><td class="lab">${p === 0 ? `<b>${esc(it.name)}</b><small>${esc(specText(it, sp))} ${it.unit ? esc(it.unit) : ''}</small>${warnText(it, sp) ? `<small class="warn-t" style="display:block">${esc(warnText(it, sp))}</small>` : ''}${AUTO[it.id] || it.id === 'cu1' ? '<small class="auto-t">자동입력 (가열 전 값)</small>' : ''}${it.internal ? `<label class="pub"><input type="checkbox" data-pub="${it.id}" ${R.pub?.[it.id] ? 'checked' : ''}>성적서 공개</label><small class="pub-t"></small>` : ''}` : ''}${pp > 1 ? `<small style="display:block;color:var(--blue);font-weight:700">${esc(ptLabel(it, p))}</small>` : ''}</td>`;
       for (let i = 0; i < n; i++) {
         const idx = i * pp + p, v = vals[idx] ?? '';
         if (HEAT[it.id]) h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}" value="${esc(v)}">${heatCell(it, i, v)}</button></td>`;
         else if (RI[it.id]) h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}" value="${esc(v)}">${riCell(it, i, v)}</button></td>`;
-        else if (it.id === 'hc') h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}"></button></td>`;
+        else if (it.id === 'hc' || it.id === 'cu1') h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}"></button></td>`;
         else if (it.mode === 'okng') h += `<td class="in"><select data-i="${idx}"><option value=""></option><option ${v === it.ok ? 'selected' : ''}>${esc(it.ok)}</option><option ${v === it.ng ? 'selected' : ''}>${esc(it.ng)}</option></select></td>`;
         else h += `<td class="in"><input type="number" step="any" inputmode="decimal" data-i="${idx}" value="${esc(v)}"></td>`;
       }
@@ -287,12 +303,12 @@ function buildSheet() {
     }
   });
   tbl.innerHTML = h + '</tbody>';
-  items().forEach(it => judgeRow(it.id)); drawHeatCurl();
+  items().forEach(it => judgeRow(it.id)); drawHeatCurl(); Object.keys(HEAT).forEach(drawAuto);
   $$('[data-pub]', tbl).forEach(c => {
     const show = () => { c.closest('td').querySelector('.pub-t').textContent = c.checked ? '성적서에 표기됨' : '내부자료 · 표기 안 됨'; };
     c.onchange = () => { R.pub = { ...R.pub, [c.dataset.pub]: c.checked }; show(); live(); }; show(); });
   tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr || e.target.dataset.i == null) return; const id = tr.dataset.it, i = +e.target.dataset.i;
-    (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(id); live(); };
+    (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(id); if (AUTO[id]) drawAuto(AUTO[id]); live(); };
   tbl.onclick = e => { const b = e.target.closest('[data-heat]'); if (!b) return; const id = b.closest('tr').dataset.it; (RI[id] ? openRi : openHeat)(id, +b.dataset.heat, e.detail === 0); };
   live();
 }
@@ -301,20 +317,41 @@ const riCell = (it, s, v) => { const h = riOf(R, it.id, s); return v !== '' && v
 /* 시료 1개의 Curl 상태: 전·후 값, 변화량, 규격을 벗어난 항목 이름 */
 function curlOf(s) {
   const b = R.vals.cu1?.[s] ?? '', a = R.vals.cu2?.[s] ?? '', hc = itemById('hc'), d = cells(R, hc)[s];
-  const ng = [['cu1', b], ['cu2', a], ['hc', d]].filter(([k, v]) => itemById(k) && judgeVal(itemById(k), v, specOf(itemById(k), R)) === false).map(([k]) => k);
+  const ng = [['cu2', a], ['hc', d]].filter(([k, v]) => itemById(k) && judgeVal(itemById(k), v, specOf(itemById(k), R)) === false).map(([k]) => k);
   return { b, a, d, ng };
 }
-/* Heat Curl 칸: 변화량을 크게, 전 → 후 값을 작게. 전·후 값이 각자의 규격을 벗어나도 NG로 표시 */
+/* 가열 전 값 → 길이·폭 자동입력. 비어 있거나 직전 가열 전 값과 같던 칸만 바꾸고, 직접 입력한 다른 값은 그대로 둔다 */
+const same = (x, y) => num(x) != null && num(x) === num(y);
+const autoItem = id => { const it = itemById(HEAT[id].to); return it && P(it) === HP ? it : null; };
+function putAuto(id, ix, v) {
+  const it = autoItem(id); if (!it) return; const l = R.vals[it.id] = R.vals[it.id] || []; for (let i = 0; i < R.n * HP; i++) l[i] = l[i] ?? '';
+  l[ix] = v; const el = $(`#sheet tr[data-it="${it.id}"] [data-i="${ix}"]`); if (el) el.value = v;
+}
+/* 시료 1개에서 가열 전 값과 길이·폭 칸의 값이 다른 위치 */
+const autoDiff = (id, s) => !autoItem(id) ? [] : Array.from({ length: HP }, (_, p) => s * HP + p).filter(ix => num(R.raw?.[id]?.b?.[ix]) != null && !same(R.raw[id].b[ix], R.vals[HEAT[id].to]?.[ix]));
+/* 자동입력 표시: 빈 칸은 파란 바탕, 가열 전 값이 들어간 칸은 「자동」 표시. 직접 입력한 칸은 일반 칸으로 보인다 */
+function drawAuto(id) {
+  const it = autoItem(id); if (!it) return;
+  $$(`#sheet tr[data-it="${it.id}"] [data-i]`).forEach(el => { const on = same(el.value, R.raw?.[id]?.b?.[+el.dataset.i]); el.placeholder = '자동입력';
+    el.parentElement.classList.toggle('auto', on || el.value === ''); el.parentElement.classList.toggle('auto-on', on); });
+}
+/* 상온 Curl 칸(가열 전 값)과 Heat Curl 칸을 함께 그림.
+   Heat Curl 칸: 변화량을 크게, 전 → 후 값을 작게. 가열 후 값이 규격을 벗어나도 NG로 표시 */
 function drawHeatCurl() {
+  $$('#sheet tr[data-it="cu1"] [data-heat]').forEach(b => { const s = +b.dataset.heat, v = R.vals.cu1?.[s] ?? '', c = curlPts(R, s); b.value = v; b.parentElement.classList.toggle('auto', v === '' || c.any); b.parentElement.classList.toggle('auto-on', v !== '' && c.any);
+    b.innerHTML = v === '' ? '<em>자동입력</em>' : `${esc(v)}${c.any ? `<small>${CPT.map((l, p) => `${l} ${c.ps[p].b ?? '—'}`).join(' · ')}</small>` : ''}`; });
+  if (itemById('cu1')) judgeRow('cu1');
   const btns = $$('#sheet tr[data-it="hc"] [data-heat]'); if (!btns.length) return; const cs = btns.map(b => curlOf(+b.dataset.heat));
   btns.forEach((b, i) => { b.value = cs[i].d; });
   judgeRow('hc');
   btns.forEach((b, i) => { const c = cs[i], td = b.parentElement;
-    b.innerHTML = c.d !== '' ? `${esc(c.d)}<small>${esc(c.b)} → ${esc(c.a)}</small>` : c.b !== '' ? `<em>가열 후 대기</em><small>전 ${esc(c.b)}</small>` : c.a !== '' ? `<em>가열 전 없음</em><small>후 ${esc(c.a)}</small>` : '<em>전·후 입력</em>';
+    b.innerHTML = c.d !== '' ? `${esc(c.d)}<small>${curlFrom(i) || `${esc(c.b)} → ${esc(c.a)}`}</small>` : c.b !== '' ? `<em>가열 후 대기</em><small>전 ${esc(c.b)}</small>` : c.a !== '' ? `<em>가열 전 없음</em><small>후 ${esc(c.a)}</small>` : '<em>전·후 입력</em>';
     if (c.ng.length) { td.classList.remove('ok'); td.classList.add('ng'); } });
   const res = $('#sheet tr[data-it="hc"] [data-res]'), v = numVals(R, 'hc');
   if (cs.some(c => c.ng.length)) res.innerHTML = `${v.length ? `<b class="mono">${fmt(SPC.mean(v), itemById('hc').dec ?? 2)}</b><br>` : ''}${JPILL.NG}`;
 }
+/* Heat Curl 결과가 나온 위치와 전 → 후 값 */
+function curlFrom(s) { const c = curlPts(R, s), w = worst(c.ps.map((x, p) => ({ ...x, p })).filter(x => x.d != null), x => x.d); return w ? `${CPT[w.p]} ${w.b} → ${w.a}` : ''; }
 /* 입력창 위쪽의 시료 평균과 판정. list = [{ id, label, ng }] */
 const DONE_BTN = '<button class="btn pri" data-close data-enter>입력 완료 <kbd>Ctrl+Enter</kbd></button>';
 function avgBox(box, list) {
@@ -357,14 +394,15 @@ function openRi(id, s0, byKey) {
 }
 /* 가열 전·후 치수 입력창. 입력하는 즉시 성적서에 반영되어 창을 닫아도 값이 남는다 */
 function openHeat(id, s0, byKey) {
+  const amb = id === 'cu1'; if (amb) id = 'hc';   // 상온 Curl 칸에서 열면 Curl 탭의 가열 전 값부터
   const keep = {};   // 원본 없이 결과값만 있던 시료: 전·후를 다시 비우면 되돌림
   Object.keys(HEAT).forEach(k => { keep[k] = Array.from({ length: R.n }, (_, s) => heatOf(R, k, s).any ? '' : R.vals[k]?.[s] ?? ''); });
   const tabs = [...Object.keys(HEAT), 'hc'].filter(itemById);
   const m = App.modal({ title: '가열 전·후 입력', wide: true, body: `<div class="seg heat-tab">${tabs.map(k => `<button type="button" data-tab="${k}">${HEAT[k]?.t || 'Curl'}</button>`).join('')}</div><div class="heat-help"></div><div class="heat-avg"></div><div class="heat-list"></div>`,
     foot: '<span class="muted" style="flex:1;font-size:12px;min-width:180px">가열 전 값만 먼저 넣고 임시저장한 뒤, 가열 후 이어서 입력할 수 있습니다. · Enter 아래 칸, Tab 옆 칸</span>' + DONE_BTN,
-    onClose: () => { const b = byKey && $(`#sheet tr[data-it="${id}"] [data-heat="${s0}"]`); if (b) App.keyNav.down(b); } });   // 키보드로 열었으면 입력표의 아래 칸에서 계속
+    onClose: () => { const b = byKey && $(`#sheet tr[data-it="${amb && id === 'hc' ? 'cu1' : id}"] [data-heat="${s0}"]`); if (b) App.keyNav.down(b); } });   // 키보드로 열었으면 입력표의 아래 칸에서 계속
   const q = s => m.el.querySelector(s);
-  const drawAvg = () => avgBox(q('.heat-avg'), [id === 'hc' ? { id, label: 'Heat Curl', ng: Array.from({ length: R.n }, (_, i) => curlOf(i)).some(c => c.ng.length) } : { id, label: HEAT[id].t + ' 변화율' }]);
+  const drawAvg = () => avgBox(q('.heat-avg'), id === 'hc' ? [{ id: 'cu1', label: '상온 Curl' }, { id, label: 'Heat Curl', ng: Array.from({ length: R.n }, (_, i) => curlOf(i)).some(c => c.ng.length) }].filter(x => itemById(x.id)) : [{ id, label: HEAT[id].t + ' 변화율' }]);
   const result = s => {
     const it = itemById(id), h = heatOf(R, id, s), v = R.vals[id]?.[s] ?? '', box = q(`[data-s="${s}"]`);
     box.querySelector('.heat-res').innerHTML = v === '' ? `<span class="muted">${h.any ? (h.nb ? '가열 후 값을 넣으면 계산됩니다' : '가열 전 값이 필요합니다') : '—'}</span>`
@@ -372,6 +410,8 @@ function openHeat(id, s0, byKey) {
     box.querySelector('.heat-warn').textContent = Math.abs(h.pct) > 2 ? '변화율이 2%를 넘습니다. 입력한 숫자를 확인해 주세요.' : h.pct != null && h.miss ? '전·후가 모두 있는 위치만 계산했습니다.' : '';
     h.ps.forEach((x, p) => { box.querySelector(`[data-d="${p}"]`).textContent = x.a != null && x.b != null ? sgn(x.a - x.b, 2) : '—'; });
     ['b', 'a'].forEach(k => { box.querySelector(`[data-avg="${k}"]`).textContent = h[k] != null ? h[k].toFixed(2) : '—'; }); box.querySelector('[data-avg="d"]').textContent = h.d != null ? sgn(h.d, 2) : '—';
+    const df = autoDiff(id, s), to = autoItem(id);
+    box.querySelector('.heat-auto').innerHTML = !df.length ? '' : `<span>측정값 표의 ${esc(to.name)}와 다릅니다: ${df.map(ix => `${esc(ptLabel(to, ix % HP))} ${esc(R.vals[to.id]?.[ix] || '빈칸')}`).join(', ')}</span><button type="button" class="btn sm" data-fill="${s}">가열 전 값으로 바꾸기</button>`;
     drawAvg();
   };
   const sync = s => {
@@ -379,48 +419,64 @@ function openHeat(id, s0, byKey) {
     for (let i = 0; i < R.n; i++) vals[i] = vals[i] ?? '';
     vals[s] = h.pct != null ? Math.abs(h.pct).toFixed(it.dec ?? 3) : h.any ? '' : keep[id][s];
     const btn = $(`#sheet tr[data-it="${id}"] [data-heat="${s}"]`); if (btn) { btn.value = vals[s]; btn.innerHTML = heatCell(it, s, vals[s]); }
-    result(s); judgeRow(id); live();
+    result(s); judgeRow(id); if (autoItem(id)) { judgeRow(HEAT[id].to); drawAuto(id); } live();
   };
+  /* Curl: 시료마다 End·Side의 가열 전·후 값. 구분 없이 저장된 예전 값은 End·Side를 넣기 전까지 그대로 둠 */
+  const keepCu = Array.from({ length: R.n }, (_, s) => curlPts(R, s).any ? ['', ''] : CURL.map(k => R.vals[k]?.[s] ?? ''));
   const curlRes = s => {
-    const c = curlOf(s), box = q(`[data-s="${s}"]`), dn = k => itemById(k).name;
-    box.querySelector('.heat-res').innerHTML = c.d !== '' ? `<span class="muted">Heat Curl</span> <b class="mono">${esc(c.d)} mm</b> ${c.ng.length ? JPILL.NG : JPILL.OK}` : `<span class="muted">${c.b !== '' ? '가열 후 값을 넣으면 계산됩니다' : c.a !== '' ? '가열 전 값이 필요합니다' : '—'}</span>`;
-    box.querySelector('.heat-warn').textContent = c.ng.length ? `규격 초과: ${c.ng.map(dn).join(', ')}` : '';
+    const c = curlOf(s), x = curlPts(R, s), box = q(`[data-s="${s}"]`), cu1 = itemById('cu1'), big = k => { const v = worst(x.ps.map(p => p[k]).filter(v => v != null)); return v == null ? '—' : k === 'd' ? sgn(v, 2) : v.toFixed(2).replace('-', '−'); };
+    box.querySelector('.heat-res').innerHTML = [c.b !== '' && cu1 ? `<span class="ri-r"><span class="muted">상온</span> <b class="mono">${esc(c.b)}</b> ${JPILL[judgeText(cu1, c.b, specOf(cu1, R))] || ''}</span>` : '', c.d !== '' ? `<span class="ri-r"><span class="muted">Heat Curl</span> <b class="mono">${esc(c.d)}</b> ${c.ng.length ? JPILL.NG : JPILL.OK}</span>` : ''].join('') || '<span class="muted">—</span>';
+    ['b', 'a', 'd'].forEach(k => { box.querySelector(`[data-big="${k}"]`).textContent = big(k); });
+    x.ps.forEach((p, i) => { box.querySelector(`[data-d="${i}"]`).textContent = p.d == null ? '—' : sgn(p.d, 2); });
+    const [kb, ka] = keepCu[s], old = kb !== '' || ka !== '', half = x.ps.filter(p => p.a != null && p.b == null).length;
+    box.querySelector('.heat-warn').textContent = [old ? `End·Side 구분 없이 저장된 값: 가열 전 ${kb || '없음'}, 가열 후 ${ka || '없음'}. ${x.any ? '새로 입력한 End·Side 값으로 바뀝니다.' : 'End·Side를 입력하기 전까지 그대로 유지됩니다.'}` : '',
+      c.ng.length ? `규격 초과: ${c.ng.map(k => itemById(k).name).join(', ')}` : '', half ? '가열 전 값이 필요합니다.' : c.d !== '' && x.any && x.miss ? '전·후가 모두 있는 위치만 계산했습니다.' : ''].filter(Boolean).join(' ');
     drawAvg();
   };
-  /* Curl: 시료마다 가열 전·후 값 1개씩 (성적서의 가열 전 Curl, 가열 후 Curl 값에 바로 저장) */
   const drawCurl = s => {
-    const sp = k => { const it = itemById(k); return it ? `${esc(specText(it, specOf(it, R)))} ${esc(it.unit || '')}` : ''; };
-    q('.heat-help').innerHTML = `Heat Curl = 가열 후 − 가열 전 · 규격 <b>${sp('hc')}</b><br><span class="muted">가열 전 ${sp('cu1')} · 가열 후 ${sp('cu2')} 규격도 함께 판정합니다.</span>`;
-    const inp = (k, i) => `<input type="number" step="any" data-k2="${k}" data-ix="${i}" aria-label="Sample ${i + 1} ${k === 'b' ? '가열 전' : '가열 후'} Curl" value="${esc(R.vals[k === 'b' ? 'cu1' : 'cu2']?.[i] ?? '')}">`;   // inputmode 없음: 아이폰 숫자판에 마이너스가 없어서
-    q('.heat-list').innerHTML = Array.from({ length: R.n }, (_, i) => `<div class="heat-s" data-s="${i}"><div class="heat-sh"><b>Sample ${i + 1}</b><div class="heat-res"></div><button type="button" class="btn sm ghost" data-clr="${i}">비우기</button></div>
-      <div class="heat-c"><label>가열 전 (mm)${inp('b', i)}</label><label>가열 후 (mm)${inp('a', i)}</label></div><div class="heat-warn"></div></div>`).join('');
+    const sp = k => { const it = itemById(k); return it ? `${esc(specText(it, specOf(it, R)))} ${esc(it.unit || '')}` : ''; }, cu1 = itemById('cu1');
+    q('.heat-help').innerHTML = `Heat Curl = 가열 후 − 가열 전 · End와 Side 중 변화가 큰 쪽(부호 무관)이 결과 · 규격 <b>${sp('hc')}</b><br><span class="muted">가열 후 ${sp('cu2')} 규격도 함께 판정합니다.</span><br><span class="auto-t">가열 전 값은 상온 Curl에 자동으로 입력됩니다.</span> 규격 <b>${sp('cu1')}</b> <span class="warn-t">${cu1 ? esc(warnText(cu1, specOf(cu1, R))) : ''}</span>`;
+    const inp = (k, i, p) => `<input type="number" step="any" data-k2="${k}" data-ix="${i * CP + p}" aria-label="Sample ${i + 1} ${k === 'b' ? '가열 전' : '가열 후'} ${CPT[p]} Curl" value="${esc(R.cu?.[k]?.[i * CP + p] ?? '')}">`;   // inputmode 없음: 아이폰 숫자판에 마이너스가 없어서
+    q('.heat-list').innerHTML = Array.from({ length: R.n }, (_, i) => `<div class="heat-s" data-s="${i}"><div class="heat-sh"><b>Sample ${i + 1}</b><div class="heat-res cu"></div><button type="button" class="btn sm ghost" data-clr="${i}">비우기</button></div>
+      <div class="heat-g c2"><span></span>${CPT.map(p => `<i>${p}</i>`).join('')}<i>큰 값</i>
+      <span>가열 전</span>${CPT.map((_, p) => inp('b', i, p)).join('')}<output data-big="b"></output>
+      <span>가열 후</span>${CPT.map((_, p) => inp('a', i, p)).join('')}<output data-big="a"></output>
+      <span>변화 mm</span>${CPT.map((_, p) => `<output data-d="${p}"></output>`).join('')}<output data-big="d"></output></div><div class="heat-warn"></div></div>`).join('');
     for (let i = 0; i < R.n; i++) curlRes(i);
-    const c = curlOf(s); focus(c.b !== '' && c.a === '' ? 'a' : 'b', s, s);
+    const x = curlPts(R, s).ps, e = k => x.findIndex(p => p[k] == null), k = e('b') >= 0 || (amb && e('a') < 0) ? 'b' : 'a'; focus(k, s * CP + Math.max(0, e(k)), s);
   };
-  const setCurl = (k, s, v) => { const l = R.vals[k] = R.vals[k] || []; for (let i = 0; i < R.n; i++) l[i] = l[i] ?? ''; l[s] = v; };
+  const setCurl = (k, ix, v) => { const w = R.cu = R.cu || { b: [], a: [] }; for (let i = 0; i < R.n * CP; i++) { w.b[i] = w.b[i] ?? ''; w.a[i] = w.a[i] ?? ''; } w[k][ix] = v; };
+  const syncCurl = s => {
+    const any = curlPts(R, s).any;
+    CURL.forEach((c, j) => { const l = R.vals[c] = R.vals[c] || [], w = R.cu['ba'[j]]; for (let i = 0; i < R.n; i++) l[i] = l[i] ?? '';
+      l[s] = any ? worst(w.slice(s * CP, s * CP + CP).filter(v => num(v) != null), num) ?? '' : keepCu[s][j]; });
+    curlRes(s); drawHeatCurl(); live();
+  };
   const focus = (k, ix, s) => { const el = q(`[data-k2="${k}"][data-ix="${ix}"]`); if (!el) return; if (s) el.scrollIntoView({ block: 'center' }); else q('.modal-b').scrollTop = 0; el.focus({ preventScroll: true }); };
   const draw = s => {
     if (id === 'hc') { m.el.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === id)); drawCurl(s); return; }
     const H = HEAT[id], it = itemById(id), nom = num(R[H.nom]), w = R.raw?.[id] || {};
     m.el.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === id));
-    q('.heat-help').innerHTML = `변화율(%) = |가열 후 − 가열 전| ÷ 가열 전 × 100 · 규격 <b>${esc(specText(it, specOf(it, R)))} ${esc(it.unit || '')}</b> <span class="warn-t">${esc(warnText(it, specOf(it, R)))}</span><br><span class="muted">위치 3곳(${H.pos.join(' · ')})의 평균으로 계산하며, 한 곳만 재도 됩니다.</span>`;
+    q('.heat-help').innerHTML = `변화율(%) = |가열 후 − 가열 전| ÷ 가열 전 × 100 · 규격 <b>${esc(specText(it, specOf(it, R)))} ${esc(it.unit || '')}</b> <span class="warn-t">${esc(warnText(it, specOf(it, R)))}</span><br><span class="muted">위치 3곳(${H.pos.join(' · ')})의 평균으로 계산하며, 한 곳만 재도 됩니다.</span>${autoItem(id) ? `<br><span class="auto-t">가열 전 값은 측정값 표의 ${esc(autoItem(id).name)} Point1~3에 자동으로 입력됩니다.</span>` : ''}`;
     const inp = (k, i, p) => `<input type="number" step="any" inputmode="decimal" data-k2="${k}" data-ix="${i * HP + p}" aria-label="Sample ${i + 1} ${k === 'b' ? '가열 전' : '가열 후'} ${H.pos[p]}" value="${esc(w[k]?.[i * HP + p] ?? '')}" placeholder="${k === 'b' && nom ? nom : ''}">`;
     q('.heat-list').innerHTML = Array.from({ length: R.n }, (_, i) => `<div class="heat-s" data-s="${i}"><div class="heat-sh"><b>Sample ${i + 1}</b><div class="heat-res"></div><button type="button" class="btn sm ghost" data-clr="${i}">비우기</button></div>
       <div class="heat-g"><span></span>${H.pos.map(p => `<i>${p}</i>`).join('')}<i>평균</i>
       <span>가열 전</span>${H.pos.map((_, p) => inp('b', i, p)).join('')}<output data-avg="b"></output>
       <span>가열 후</span>${H.pos.map((_, p) => inp('a', i, p)).join('')}<output data-avg="a"></output>
-      <span>변화 mm</span>${H.pos.map((_, p) => `<output data-d="${p}"></output>`).join('')}<output data-avg="d"></output></div><div class="heat-warn"></div></div>`).join('');
+      <span>변화 mm</span>${H.pos.map((_, p) => `<output data-d="${p}"></output>`).join('')}<output data-avg="d"></output></div><div class="heat-warn"></div><div class="heat-auto"></div></div>`).join('');
     for (let i = 0; i < R.n; i++) result(i);
     const h = heatOf(R, id, s); focus(h.nb && !h.na ? 'a' : 'b', s * HP, s);
   };
   m.el.addEventListener('input', e => { const k = e.target.dataset.k2; if (!k) return; const ix = +e.target.dataset.ix;
-    if (id === 'hc') { setCurl(k === 'b' ? 'cu1' : 'cu2', ix, e.target.value); curlRes(ix); drawHeatCurl(); live(); return; }
+    if (id === 'hc') { setCurl(k, ix, e.target.value); syncCurl(Math.floor(ix / CP)); return; }
     const w = (R.raw = R.raw || {})[id] = R.raw[id] || { b: [], a: [] }; for (let i = 0; i < R.n * HP; i++) { w.b[i] = w.b[i] ?? ''; w.a[i] = w.a[i] ?? ''; }
+    if (k === 'b' && autoItem(id)) { const cur = R.vals[HEAT[id].to]?.[ix] ?? ''; if (cur === '' || same(cur, w.b[ix])) putAuto(id, ix, e.target.value); }
     w[k][ix] = e.target.value; sync(Math.floor(ix / HP)); });
   m.el.addEventListener('click', e => { const t = e.target.closest('[data-tab]'), c = e.target.closest('[data-clr]');
     if (t) { id = t.dataset.tab; draw(0); }
-    if (c && id === 'hc') { const s = +c.dataset.clr; CURL.forEach(k => setCurl(k, s, '')); m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); curlRes(s); drawHeatCurl(); live(); return; }
-    if (c) { const s = +c.dataset.clr, w = R.raw?.[id]; keep[id][s] = ''; if (w) for (let p = 0; p < HP; p++) { w.b[s * HP + p] = ''; w.a[s * HP + p] = ''; } m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); sync(s); } });
+    const fl = e.target.closest('[data-fill]'); if (fl) { const s = +fl.dataset.fill; autoDiff(id, s).forEach(ix => putAuto(id, ix, R.raw[id].b[ix])); sync(s); }
+    if (c && id === 'hc') { const s = +c.dataset.clr; for (let p = 0; p < CP; p++) ['b', 'a'].forEach(k => setCurl(k, s * CP + p, '')); keepCu[s] = ['', '']; m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); syncCurl(s); return; }
+    if (c) { const s = +c.dataset.clr, w = R.raw?.[id]; keep[id][s] = ''; if (w) for (let p = 0; p < HP; p++) { const ix = s * HP + p; if (autoItem(id) && same(w.b[ix], R.vals[HEAT[id].to]?.[ix])) putAuto(id, ix, ''); w.b[s * HP + p] = ''; w.a[s * HP + p] = ''; } m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); sync(s); } });
   m.el.addEventListener('keydown', e => { if (e.key === 'Escape') m.close(); });
   m.el.addEventListener('keydone', () => { byKey = true; });
   draw(s0);
@@ -482,6 +538,7 @@ async function save(done) {
   Object.assign(R, j, { updatedAt: nowStr() });
   R.vals = Object.fromEntries(Object.entries(R.vals).map(([k, v]) => { const it = itemById(k); let a = v.slice(0, R.n * P(it)); if (it && it.abs) a = a.map(x => x === '' || x == null || isNaN(+x) ? x : String(Math.abs(+x))); return [k, a]; }));
   if (R.raw) R.raw = Object.fromEntries(Object.entries(R.raw).map(([k, w]) => [k, { b: w.b.slice(0, R.n * HP), a: w.a.slice(0, R.n * HP) }]).filter(([, w]) => [...w.b, ...w.a].some(x => x !== '' && x != null)));
+  if (R.cu) { R.cu = { b: (R.cu.b || []).slice(0, R.n * CP), a: (R.cu.a || []).slice(0, R.n * CP) }; if (![...R.cu.b, ...R.cu.a].some(x => x !== '' && x != null)) delete R.cu; }
   if (R.ri) { R.ri = Object.fromEntries(RI_KEYS.map(k => [k, (R.ri[k] || []).slice(0, R.n)])); if (!RI_KEYS.some(k => R.ri[k].some(x => x !== '' && x != null))) delete R.ri; }
   if (!R.no) R.no = nextNo(R.date);
   if (!R.createdAt) R.createdAt = nowStr();
@@ -578,7 +635,8 @@ async function exportXlsx(list, fname, quiet) {
   list.forEach(r => { const hd = [r.no, r.date, r.client, r.product, r.ptn, r.lot];
     Object.keys(HEAT).forEach(id => { const it = itemById(id); if (!it) return; for (let s = 0; s < r.n; s++) { const h = heatOf(r, id, s);
       h.ps.forEach((x, p) => { if (x.b == null && x.a == null) return; const ok = x.b > 0 && x.a > 0; heat.push([...hd, it.name, s + 1, HEAT[id].pos[p], pf(x.b, 3), pf(x.a, 3), ok ? pf(x.a - x.b, 3) : '', ok ? pf((x.a - x.b) / x.b * 100, 4) : '', r.vals?.[id]?.[s] ?? '']); }); } });
-    for (let s = 0; s < r.n; s++) { const b = num(r.vals?.cu1?.[s]), a = num(r.vals?.cu2?.[s]); if (b != null || a != null) heat.push([...hd, 'Heat Curl', s + 1, '', pf(b, 3), pf(a, 3), b != null && a != null ? pf(a - b, 3) : '', '', '']); } });
+    for (let s = 0; s < r.n; s++) { const c = curlPts(r, s); if (c.any) { c.ps.forEach((x, p) => { if (x.b != null || x.a != null) heat.push([...hd, 'Heat Curl', s + 1, CPT[p], pf(x.b, 3), pf(x.a, 3), x.d ?? '', '', '']); }); continue; }
+      const b = num(r.vals?.cu1?.[s]), a = num(r.vals?.cu2?.[s]); if (b != null || a != null) heat.push([...hd, 'Heat Curl', s + 1, '', pf(b, 3), pf(a, 3), b != null && a != null ? pf(a - b, 3) : '', '', '']); } });
   if (heat.length) App.xlTable(wb, '가열 전후', '가열 전·후 원본 데이터', sub + ' · 변화량 = 가열 후 − 가열 전 (−는 수축)',
     ['성적서 번호', '검사일', '거래처', '제품', 'PTN', 'LOT', '항목', '시료', '위치', '가열 전 (mm)', '가열 후 (mm)', '변화량 (mm)', '위치별 변화율 (%)', '시료 변화율 |%|'], heat, { freezeCols: 1 });
   /* ⑤ 잔류압입 두께 원본 */
@@ -629,7 +687,7 @@ async function renderDetail(view, [id]) {
     const cell = x => { const j = judgeVal(it, x, sp); return `<td class="num mono" style="${j === false ? 'color:var(--ng);font-weight:800;background:#fdf1f2' : isWarn(it, x, sp) ? 'color:var(--warn-t);font-weight:800;background:#fff6e5' : ''}">${x === '' || x == null ? '<span class="muted">—</span>' : esc(x)}</td>`; };
     for (let p = 0; p < pp; p++) {
       rows += `<tr>${p === 0 ? `<td rowspan="${span}"><b>${esc(it.name)}</b><br>${privTag(r, it) || `<span class="muted" style="font-size:11px">${esc(it.method || '')}</span>`}</td><td rowspan="${span}" class="mono" style="font-size:12px">${esc(specText(it, sp))} ${esc(it.unit || '')}${warnText(it, sp) ? `<br><span class="warn-t">${esc(warnText(it, sp))}</span>` : ''}</td>` : ''}
-        <td class="muted" style="font-size:11.5px">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? rateName(it) + ' (%)' : ''}</td>${Array.from({ length: r.n }, (_, s) => cell(vals[s * pp + p])).join('')}
+        <td class="muted" style="font-size:11.5px">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? rateName(it, ' (%)') : ''}</td>${Array.from({ length: r.n }, (_, s) => cell(vals[s * pp + p])).join('')}
         ${p === 0 ? `<td rowspan="${span}" class="num mono"><b>${m != null ? fmt(m, dec) : ''}</b>${nv.length > 1 ? `<br><span class="muted" style="font-size:11px">R ${fmt(Math.max(...nv) - Math.min(...nv), dec)}</span>` : ''}</td>
         <td rowspan="${span}">${bad ? JPILL.NG + (avgNg(r, it, sp) ? '<small class="ng-t" style="display:block">평균 초과</small>' : '') : nv.some(x => isWarn(it, x, sp)) ? JPILL['주의'] : hasSpec(sp) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td>` : ''}</tr>`;
     }

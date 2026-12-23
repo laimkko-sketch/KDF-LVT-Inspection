@@ -95,6 +95,7 @@ App.markSVG = markSVG; App.logoSVG = logoSVG;
 /* ---------- 검사 항목 기본값 (설정에서 변경 가능) ----------
    mode: fixed = LSL/USL 고정, nom = 성적서의 기준치수(nomKey) ± tol, okng = 외관 판정
    warn = 내부규격(주의 기준): 넘으면 '주의' 표시만 하고 합격 처리, USL을 넘어야 불합격 (fixed 항목)
+   warnAbs = 주의 기준을 부호와 상관없이(±) 적용
    avgUsl = 시료 평균의 상한: 개별값(USL)과 따로 판정하고 하나라도 넘으면 불합격 (fixed 항목)
    noMinus = 마이너스 공차를 허용하지 않는 거래처 (쉼표 구분, 별칭 포함: Metro = Metroflor = HMTX = THD·홈디포)
    nom 모드 항목은 분석 시 (측정값 − 기준값) 편차로 SPC 계산 (규격이 다른 제품끼리 비교 가능) */
@@ -113,7 +114,7 @@ const DEFAULT_ITEMS = [   // KDF Product Inspection Report 양식(KDF-F-301-F01 
   COLD_CURL,
   { id: 'dcl', grp: '치수안정성', name: '가열치수변화 Length', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
   { id: 'dcw', grp: '치수안정성', name: '가열치수변화 Width', method: '82±2℃ × 6±0.25hr', unit: '%', mode: 'fixed', abs: true, lsl: null, usl: 0.167, warn: 0.15, dec: 3 },
-  { id: 'cu1', grp: '치수안정성', name: '가열 전 Curl', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, dec: 2 },
+  { id: 'cu1', grp: '치수안정성', name: '상온 Curl (가열 전)', method: 'Before heat', unit: 'mm', mode: 'fixed', lsl: -0.5, usl: 0.5, warn: 0.2, warnAbs: true, dec: 2 },
   { id: 'cu2', grp: '치수안정성', name: '가열 후 Curl', method: 'After heat 24hr', unit: 'mm', mode: 'fixed', lsl: -2.0, usl: 2.0, dec: 2 },
   HEAT_CURL,
   { id: 'ri1', grp: '잔류압입', name: '잔류압입률 1hr', method: 'ASTM F1914', unit: '%', mode: 'fixed', lsl: null, usl: null, dec: 2 },
@@ -141,6 +142,13 @@ App.ensureHeatCurl = S => {
   S.items = S.items.map(it => old[it.id] && it.name === old[it.id][0] ? { ...it, name: old[it.id][1] } : it);
   const at = S.items.findIndex(it => it.id === 'cu2'); if (at < 0) return false;
   S.items.splice(at + 1, 0, { ...HEAT_CURL }); return true;
+};
+
+/* 가열 전 Curl = 상온 Curl. 같은 측정값이므로 항목을 따로 만들지 않고 이름을 바꾸고 주의 기준(±0.2mm)을 넣는다 */
+App.ensureAmbientCurl = S => {
+  const it = Array.isArray(S.items) && S.items.find(x => x.id === 'cu1'); if (!it || it.warnAbs) return false;
+  const old = ['Curl (가열 전 재조정 후)', '가열 전 Curl'];
+  S.items = S.items.map(x => x === it ? { ...x, name: old.includes(x.name) ? '상온 Curl (가열 전)' : x.name, warn: x.warn ?? 0.2, warnAbs: true } : x); return true;
 };
 
 /* 저장된 항목 설정에 저온 Curl이 없으면 치수안정성 바로 앞(물성 다음)에 추가 */
@@ -178,8 +186,8 @@ const DB = App.DB = {
     if (ver < 3) {   // 가열치수변화 저장값을 절대값으로 변환
       for (const r of App.data.reports) { let ch = false; ['dcl', 'dcw'].forEach(id => { if (r.vals && Array.isArray(r.vals[id])) r.vals[id] = r.vals[id].map(v => { if (v === '' || v == null || isNaN(+v) || +v >= 0) return v; ch = true; return String(Math.abs(+v)); }); }); if (ch) await tx('reports', 'readwrite', st => st.put(r)); }
     }
-    const upgraded = App.upgradeItems(App.data.settings), heat = App.ensureHeatCurl(App.data.settings), cold = App.ensureColdCurl(App.data.settings);
-    if (upgraded || heat || cold) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+    const upgraded = App.upgradeItems(App.data.settings), heat = App.ensureHeatCurl(App.data.settings), cold = App.ensureColdCurl(App.data.settings), amb = App.ensureAmbientCurl(App.data.settings);
+    if (upgraded || heat || cold || amb) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
     for (const f of App.data.formulas) if (App.fixMachine(f)) await tx('formulas', 'readwrite', st => st.put(f));
     await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

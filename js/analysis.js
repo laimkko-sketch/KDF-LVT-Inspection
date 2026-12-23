@@ -28,7 +28,7 @@ function itemData(it, list) {
       note = `기준치수가 다른 제품(${noms.length}종)이 섞여 있어 편차(측정값 − 기준값)로 분석합니다. 공차는 최빈값 ${tol} 적용 · 제품/PTN 필터로 좁히면 실측값으로 분석됩니다.`;
     }
   } else { lsl = App.num(it.lsl); usl = App.num(it.usl); target = App.num(it.target); if (App.num(it.avgUsl) != null) note = `측정값 하나하나를 개별 기준(${usl != null ? '≤ ' + usl : '없음'})으로 분석합니다. 성적서 판정에는 시료 평균 ≤ ${it.avgUsl} 기준도 함께 적용됩니다.`; }
-  return { rows, subgroups: rows.map(x => x.v), lsl, usl, target, warn: it.mode === 'fixed' ? App.num(it.warn) : null, dev, note };
+  return { rows, subgroups: rows.map(x => x.v), lsl, usl, target, warn: it.mode === 'fixed' ? App.num(it.warn) : null, warnLo: it.mode === 'fixed' && it.warnAbs && App.num(it.warn) != null ? -it.warn : null, dev, note };
 }
 const cpkColor = v => v == null ? '#cbd3df' : v >= 1.33 ? '#2f9d5a' : v >= 1 ? '#e0a21b' : '#e04f5f';
 
@@ -125,7 +125,7 @@ function ccData(d, it) {
     bot: { pts: sec.map((y, i) => ({ y, label: (S.cc === 'xs' ? 'S ' : 'R ') + lab[i], short: keep[i].r.date.slice(5) })), cl: S.cc === 'xs' ? c.scl : c.rcl, ucl: S.cc === 'xs' ? c.sucl : c.rucl, lcl: S.cc === 'xs' ? c.slcl : c.rlcl, dec, color: '#7c5cd6' },
     flags: fl, labels: lab };
 }
-const spec = d => [d.warn != null ? { y: d.warn, label: '주의', color: '#e0a21b' } : null, d.usl != null ? { y: d.usl, label: 'USL', color: '#c2185b' } : null, d.lsl != null ? { y: d.lsl, label: 'LSL', color: '#c2185b' } : null].filter(Boolean);
+const spec = d => [d.warn != null ? { y: d.warn, label: '주의', color: '#e0a21b' } : null, d.warnLo != null ? { y: d.warnLo, label: '주의', color: '#e0a21b' } : null, d.usl != null ? { y: d.usl, label: 'USL', color: '#c2185b' } : null, d.lsl != null ? { y: d.lsl, label: 'LSL', color: '#c2185b' } : null].filter(Boolean);
 
 function draw() {
   Charts.disconnectAll();
@@ -152,14 +152,14 @@ function draw() {
   } else { $('#cc1').innerHTML = Charts.control({ pts: [] }, 600); $('#cc2').innerHTML = ''; $('#cc-rules').innerHTML = ''; $('#cc-hint').textContent = ''; }
   // 히스토그램 / QQ
   const all = d.subgroups.flat();
-  Charts.mount($('#ch-hist'), Charts.histogram, { values: all, lsl: d.lsl, usl: d.usl, target: d.target, warn: d.warn, mean: a.mean, sd: a.sdOverall, sdWithin: a.sdWithin });
+  Charts.mount($('#ch-hist'), Charts.histogram, { values: all, lsl: d.lsl, usl: d.usl, target: d.target, warn: d.warn, warnLo: d.warnLo, mean: a.mean, sd: a.sdOverall, sdWithin: a.sdWithin });
   Charts.mount($('#ch-qq'), Charts.qq, { values: all });
   const qfit = all.length >= 5 ? SPC.pearson(all.slice().sort((x, y) => x - y).map((_, i) => SPC.invPhi((i + 1 - .375) / (all.length + .25))), all.slice().sort((x, y) => x - y)) : null;
   $('#qq-hint').textContent = qfit ? `상관계수 r = ${qfit.r.toFixed(3)} ${qfit.r > .98 ? '· 정규성 양호' : qfit.r > .95 ? '· 정규성 보통' : '· 비정규 의심'}` : '';
   // 그룹 상자그림
   const gk = r => S.grp === 'month' ? r.date.slice(0, 7) : (r[S.grp] || '미지정');
   const gm = {}; d.rows.forEach(x => { (gm[gk(x.r)] = gm[gk(x.r)] || []).push(...x.v); });
-  Charts.mount($('#ch-box'), Charts.box, { groups: Object.keys(gm).sort().slice(-12).map(k => ({ label: k, values: gm[k] })), lsl: d.lsl, usl: d.usl, warn: d.warn });
+  Charts.mount($('#ch-box'), Charts.box, { groups: Object.keys(gm).sort().slice(-12).map(k => ({ label: k, values: gm[k] })), lsl: d.lsl, usl: d.usl, warn: d.warn, warnLo: d.warnLo });
   // 상관 (부분군 평균끼리)
   const ix = its.find(i => i.id === S.sx), iy = its.find(i => i.id === S.sy);
   const pts = list.map(r => { const vx = App.Insp.numVals(r, ix.id), vy = App.Insp.numVals(r, iy.id); return vx.length && vy.length ? { x: +SPC.mean(vx).toFixed(5), y: +SPC.mean(vy).toFixed(5), tip: r.no } : null; }).filter(Boolean);
@@ -234,7 +234,7 @@ function printAnalysis() {
      <table><tr><th>Cp</th><th>Cpk</th><th>Pp</th><th>Ppk</th><th>Cpm</th><th>평균</th><th>σ군내</th><th>σ전체</th><th>LSL</th><th>USL</th><th>예상PPM</th><th>판정</th></tr>
      <tr><td>${a.cp != null ? a.cp.toFixed(2) : '-'}</td><td><b>${a.cpk != null ? a.cpk.toFixed(2) : '-'}</b></td><td>${a.pp != null ? a.pp.toFixed(2) : '-'}</td><td>${a.ppk != null ? a.ppk.toFixed(2) : '-'}</td><td>${a.cpm != null ? a.cpm.toFixed(2) : '-'}</td><td>${fmt(a.mean, dec + 1)}</td><td>${fmt(a.sdWithin, dec + 1)}</td><td>${fmt(a.sdOverall, dec + 1)}</td><td>${a.lsl ?? '-'}</td><td>${a.usl ?? '-'}</td><td>${a.ppmExp != null ? fmtN(a.ppmExp, 0) : '-'}</td><td>${SPC.grade(a.cpk).t}</td></tr></table>
      ${cc ? `<div class="sec">${cc.kind} 관리도</div>${Charts.render(Charts.control, { ...cc.top, height: 230 }, W)}${Charts.render(Charts.control, { ...cc.bot, height: 150 }, W)}` : ''}
-     <div class="sec">공정능력 히스토그램</div>${Charts.render(Charts.histogram, { values: d.subgroups.flat(), lsl: d.lsl, usl: d.usl, target: d.target, warn: d.warn, mean: a.mean, sd: a.sdOverall, sdWithin: a.sdWithin, height: 230 }, W)}` });
+     <div class="sec">공정능력 히스토그램</div>${Charts.render(Charts.histogram, { values: d.subgroups.flat(), lsl: d.lsl, usl: d.usl, target: d.target, warn: d.warn, warnLo: d.warnLo, mean: a.mean, sd: a.sdOverall, sdWithin: a.sdWithin, height: 230 }, W)}` });
   App.print(page1 + page2);
 }
 
