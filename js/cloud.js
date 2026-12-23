@@ -124,7 +124,7 @@ async function applyRow(r) {
         const keep = {}; LOCAL_ONLY.forEach(f => { if (App.data.settings[f] !== undefined) keep[f] = App.data.settings[f]; });
         App.data.settings = Object.assign({}, App.data.settings, r.data, keep);
         App.upgradeItems(App.data.settings);   // 예전 버전 앱이 올린 설정이면 최신 기준으로
-        App.ensureHeatCurl(App.data.settings);
+        App.ensureHeatCurl(App.data.settings); App.ensureColdCurl(App.data.settings);
         await App.DB.local.put('kv', { id: 'settings', value: App.data.settings });
         await App.DB.rejudge();
       } else if (r.deleted) await App.DB.local.del('kv', r.id);

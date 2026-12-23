@@ -181,7 +181,7 @@ function draw() {
   const pr = allMonths.map(m => { const l = list.filter(r => r.date.startsWith(m) && r.result); return l.length ? l.filter(r => r.result === 'pass').length / l.length * 100 : null; });
   Charts.mount($('#ch-trend'), Charts.combo, { labels: allMonths.map(m => m.slice(2).replace('-', '.')), bars: cnt, line: pr, barLabel: '건수', lineLabel: '합격률', lfmt: v => Math.round(v) + '%' });
   // 파레토
-  const ngc = its.map(i => list.filter(r => (r.ngItems || []).includes(i.id)).length);
+  const ngc = its.map(i => list.filter(r => [...(r.ngItems || []), ...App.Insp.internalNg(r)].includes(i.id)).length);
   Charts.mount($('#ch-par'), Charts.pareto, { labels: its.map(i => i.name), values: ngc });
   // p 관리도
   const pc = SPC.pchart(allMonths.map(m => { const l = list.filter(r => r.date.startsWith(m) && r.result); return { label: m.slice(2).replace('-', '.'), d: l.filter(r => r.result === 'fail').length, n: l.length }; }).filter(g => g.n));

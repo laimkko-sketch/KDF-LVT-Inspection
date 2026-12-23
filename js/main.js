@@ -77,7 +77,7 @@ App.routes.dashboard = { nav: 'dashboard', render(view) {
     const pt = App.Insp.poolTol(sps); if (pt) ({ lsl, usl } = pt);
     return SPC.analyze(sub, lsl, usl).cpk; });
   Charts.mount($('#d-cpk'), Charts.hbars, { labels: nums.map(i => i.name), values: cp, fmt: v => v.toFixed(2), colors: v => v >= 1.33 ? '#2f9d5a' : v >= 1 ? '#e0a21b' : '#e04f5f', refs: [{ x: 1, label: '1.00', color: '#e0a21b' }, { x: 1.33, label: '1.33', color: '#2f9d5a' }] });
-  Charts.mount($('#d-par'), Charts.pareto, { labels: its.map(i => i.name), values: its.map(i => done.filter(r => (r.ngItems || []).includes(i.id)).length), height: 230 });
+  Charts.mount($('#d-par'), Charts.pareto, { labels: its.map(i => i.name), values: its.map(i => done.filter(r => [...(r.ngItems || []), ...App.Insp.internalNg(r)].includes(i.id)).length), height: 230 });
 } };
 
 /* ---------- 설정 ---------- */
