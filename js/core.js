@@ -278,12 +278,12 @@ App.toast = (msg, kind) => {
   const el = document.createElement('div'); el.className = 'toast ' + (kind || ''); el.textContent = msg;
   $('#toasts').appendChild(el); setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = 0; setTimeout(() => el.remove(), 320); }, 2600);
 };
-App.modal = function ({ title, body, foot, wide, onMount }) {
+App.modal = function ({ title, body, foot, wide, onMount, onClose }) {
   const bk = document.createElement('div'); bk.className = 'modal-bk';
   bk.innerHTML = `<div class="modal ${wide ? 'wide' : ''}"><div class="modal-h"><h3>${title}</h3><button class="btn icon ghost" data-close>✕</button></div>
     <div class="modal-b">${body}</div>${foot ? `<div class="modal-f">${foot}</div>` : ''}</div>`;
   document.body.appendChild(bk);
-  const close = () => bk.remove();
+  const close = () => { if (!bk.isConnected) return; bk.remove(); if (onClose) onClose(); };
   bk.addEventListener('click', e => { if (e.target === bk || e.target.closest('[data-close]')) close(); });
   if (onMount) onMount(bk, close);
   return { el: bk, close };

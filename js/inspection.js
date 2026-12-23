@@ -167,7 +167,7 @@ function renderForm(view, params) {
     <div class="help muted" style="font-size:11.5px;margin-top:8px">KDF 기준: 두께 +0.13/−0.10mm, 마모층(상지) ±0.02mm(HMTX·홈디포는 마이너스 불가, +0.02/−0.00). 길이 공차는 기준의 0.15%(최대 0.5mm), 폭은 0.10%(최대 0.4mm)로 자동 계산되며 직접 수정할 수 있습니다.</div>
   </div></div>
 
-  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 키로 다음 칸 이동 · 가열치수변화와 Heat Curl은 칸을 누르면 전·후 입력창이 열립니다</span><div class="sp"></div>
+  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 아래 칸 · Tab 옆 칸 · 가열치수변화와 Heat Curl은 칸을 누르면 전·후 입력창이 열립니다</span><div class="sp"></div>
       <span style="font-size:12px;color:var(--t2);font-weight:650">시료 수</span>
       <select class="inp" id="n-sel" style="width:auto;padding:6px 10px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<option ${i === R.n ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
     <div class="card-b" style="padding:12px"><div class="sheet-wrap"><table class="sheet" id="sheet"></table></div></div></div>
@@ -249,8 +249,7 @@ function buildSheet() {
     c.onchange = () => { R.pub = { ...R.pub, [c.dataset.pub]: c.checked }; show(); live(); }; show(); });
   tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr || e.target.dataset.i == null) return; const id = tr.dataset.it, i = +e.target.dataset.i;
     (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(id); live(); };
-  tbl.onclick = e => { const b = e.target.closest('[data-heat]'); if (b) openHeat(b.closest('tr').dataset.it, +b.dataset.heat); };
-  tbl.onkeydown = e => { if (e.key !== 'Enter' || e.target.tagName === 'BUTTON') return; e.preventDefault(); const ins = $$('td.in input, td.in select, td.in button', tbl); const k = ins.indexOf(e.target); if (k >= 0 && ins[k + 1]) ins[k + 1].focus(); };
+  tbl.onclick = e => { const b = e.target.closest('[data-heat]'); if (b) openHeat(b.closest('tr').dataset.it, +b.dataset.heat, e.detail === 0); };
   live();
 }
 const heatCell = (it, s, v) => { const h = heatOf(R, it.id, s); return v !== '' && v != null ? `${esc(v)}<small>${h.d != null ? sgn(h.d, 2) + ' mm' : '결과값만 있음'}</small>` : h.any ? `<em>${h.nb ? '가열 후 대기' : '가열 전 없음'}</em>` : '<em>전·후 입력</em>'; };
@@ -272,12 +271,13 @@ function drawHeatCurl() {
   if (cs.some(c => c.ng.length)) res.innerHTML = `${v.length ? `<b class="mono">${fmt(SPC.mean(v), itemById('hc').dec ?? 2)}</b><br>` : ''}${JPILL.NG}`;
 }
 /* 가열 전·후 치수 입력창. 입력하는 즉시 성적서에 반영되어 창을 닫아도 값이 남는다 */
-function openHeat(id, s0) {
+function openHeat(id, s0, byKey) {
   const keep = {};   // 원본 없이 결과값만 있던 시료: 전·후를 다시 비우면 되돌림
   Object.keys(HEAT).forEach(k => { keep[k] = Array.from({ length: R.n }, (_, s) => heatOf(R, k, s).any ? '' : R.vals[k]?.[s] ?? ''); });
   const tabs = [...Object.keys(HEAT), 'hc'].filter(itemById);
   const m = App.modal({ title: '가열 전·후 입력', wide: true, body: `<div class="seg heat-tab">${tabs.map(k => `<button type="button" data-tab="${k}">${HEAT[k]?.t || 'Curl'}</button>`).join('')}</div><div class="heat-help"></div><div class="heat-list"></div>`,
-    foot: '<span class="muted" style="flex:1;font-size:12px;min-width:180px">가열 전 값만 먼저 넣고 임시저장한 뒤, 가열 후 이어서 입력할 수 있습니다.</span><button class="btn pri" data-close>입력 완료</button>' });
+    foot: '<span class="muted" style="flex:1;font-size:12px;min-width:180px">가열 전 값만 먼저 넣고 임시저장한 뒤, 가열 후 이어서 입력할 수 있습니다. · Enter 아래 칸, Tab 옆 칸</span><button class="btn pri" data-close>입력 완료</button>',
+    onClose: () => { const b = byKey && $(`#sheet tr[data-it="${id}"] [data-heat="${s0}"]`); if (b) App.keyNav.down(b); } });   // 키보드로 열었으면 입력표의 아래 칸에서 계속
   const q = s => m.el.querySelector(s);
   const result = s => {
     const it = itemById(id), h = heatOf(R, id, s), v = R.vals[id]?.[s] ?? '', box = q(`[data-s="${s}"]`);
@@ -333,9 +333,7 @@ function openHeat(id, s0) {
     if (t) { id = t.dataset.tab; draw(0); }
     if (c && id === 'hc') { const s = +c.dataset.clr; CURL.forEach(k => setCurl(k, s, '')); m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); curlRes(s); drawHeatCurl(); live(); return; }
     if (c) { const s = +c.dataset.clr, w = R.raw?.[id]; keep[id][s] = ''; if (w) for (let p = 0; p < HP; p++) { w.b[s * HP + p] = ''; w.a[s * HP + p] = ''; } m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); sync(s); } });
-  /* Enter: 모든 시료의 가열 전 → 가열 후 순서로 이동 */
-  m.el.addEventListener('keydown', e => { if (e.key === 'Escape') { m.close(); return; } if (e.key !== 'Enter' || !e.target.dataset.k2) return; e.preventDefault();
-    const l = ['b', 'a'].flatMap(k => [...m.el.querySelectorAll(`[data-k2="${k}"]`)]), n = l[l.indexOf(e.target) + 1]; if (n) n.focus(); else q('.modal-f [data-close]').focus(); });
+  m.el.addEventListener('keydown', e => { if (e.key === 'Escape') m.close(); });
   draw(s0);
 }
 function judgeRow(id) {
