@@ -92,6 +92,7 @@ async function renderEditor(view, [id]) {
 }
 function drawItems(locked) {
   const mats = App.data.materials; const r = calc(S.items); const tbl = $('#f-items');
+  const a = document.activeElement, at = tbl.contains(a) && ['cat', 'sub', 'input'].includes(a.dataset.f) && [a.closest('tr').dataset.i, a.dataset.f];   // 다시 그려도 커서 유지
   tbl.innerHTML = `<thead><tr><th>원자재</th><th class="num">투입량 (kg)</th><th class="num">비율</th><th class="num">단가 (원/kg)</th><th class="num">금액 (원)</th>${locked ? '' : '<th></th>'}</tr></thead><tbody>${S.items.map((it, i) => `<tr data-i="${i}">
     <td>${locked ? `<b>${esc(it.name)}</b>` : (() => { const m = mats.find(x => x.id === it.materialId); const cat = it.cat || (m ? matCat(m) : ''); const cats = catList();
       return `<div class="mat2"><select class="inp" data-f="cat"><option value="">대분류</option>${cats.map(c => `<option value="${esc(c)}" ${catLabel(c) === catLabel(cat) ? 'selected' : ''}>${esc(catLabel(c))}</option>`).join('')}</select><select class="inp" data-f="sub" ${cat ? '' : 'disabled'}><option value="">${cat ? '중분류 선택' : '← 대분류 먼저'}</option>${cat ? subOptions(cat, it.materialId) : ''}</select></div>`; })()}</td>
@@ -99,6 +100,7 @@ function drawItems(locked) {
     <td class="num mono muted">${r.mass ? ((+it.input || 0) / r.mass * 100).toFixed(1) + '%' : '—'}</td><td class="num mono">${fmtN(it.price, 0)}</td><td class="num mono">${fmtN((+it.input || 0) * (+it.price || 0), 0)}</td>
     ${locked ? '' : `<td><button class="btn sm ghost" data-f="rm">✕</button></td>`}</tr>`).join('')}</tbody>
     <tfoot><tr><td><b>합계</b></td><td class="num"><b>${fmtN(r.mass, 3)}</b></td><td></td><td class="num muted">${fmtN(r.unit, 1)}</td><td class="num"><b>${fmtN(r.price, 0)}</b></td>${locked ? '' : '<td></td>'}</tr></tfoot>`;
+  if (at) $(`tr[data-i="${at[0]}"] [data-f="${at[1]}"]`, tbl)?.focus();
   tbl.onchange = tbl.oninput = e => { const tr = e.target.closest('tr[data-i]'); if (!tr) return; const it = S.items[+tr.dataset.i];
     if (e.target.dataset.f === 'cat' && e.type === 'change') { it.cat = e.target.value; Object.assign(it, { materialId: '', name: '', recipe: emptyR(), price: 0 }); drawItems(false); return; }
     if (e.target.dataset.f === 'sub' && e.type === 'change') { const v = e.target.value; if (!v) return; ensureMaterialFor(v).then(m => { if (m) { Object.assign(it, { materialId: m.id, name: m.name, cat: matCat(m), recipe: recipeOf(m), price: m.price }); App.toast(`${m.name} · ${fmtN(m.price, 0)}원/kg 적용`, 'ok'); } drawItems(false); }); return; }
