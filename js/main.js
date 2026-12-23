@@ -9,7 +9,7 @@ const NAV = [
   ['검사', [['dashboard', '대시보드', 'dash'], ['inspect', '검사성적서 입력', 'plus', '#/inspect/new'], ['reports', '성적서 목록 · 데이터', 'list'], ['analysis', '품질 분석 · SPC', 'chart']]],
   ['기준 관리', [['masters', '마스터 샘플 관리', 'tag']]],
   ['배합', [['formula', '배합표 작성 · 인쇄', 'flask'], ['ledger', '배합표 관리대장', 'book'], ['materials', '원자재 기준정보', 'box']]],
-  ['시스템', [['settings', '설정 · 백업', 'gear']]],
+  ['시스템', [['settings', '설정 · 백업', 'gear'], ['history', '수정 이력', 'clock']]],
 ];
 function buildNav() {
   $('#side-brand').innerHTML = `${App.markSVG('mark')}<div class="wm"><b>KDF</b><span>UNIDECO</span><div style="font-size:10.5px;color:#7f93b0;margin-top:6px;letter-spacing:.06em;font-weight:600">LVT Inspection</div></div>`;
