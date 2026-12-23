@@ -214,7 +214,7 @@ async function addKdfSample(force) {
     try { const blob = await (await fetch(file)).blob(); const p = await App.compressImage(blob); p.name = file.split('/').pop(); await App.DB.putPhoto(p); photos.push({ id: p.id, cap }); } catch (e) { console.warn('sample photo', e); }
   }
   const r = { id, sample: true, no: 'KDF-IR-261203-01', status: 'done', date: '2026-12-03', shift: '주간', client: 'Metroflor', product: 'Mocha Ember', ptn: 'C2358112D', lot: '0.15/2T 7"x48" Roll Type',
-    machine: '1라인 (보령공장)', emboss: 'Semi wild2', msId: '', thk: '2.0', topT: '0.15', widNom: '177.8', widTol: '0.5', lenNom: '1219.2', lenTol: '0.5', n: 3,
+    machine: '보령 2호기', emboss: 'Semi wild2', msId: '', thk: '2.0', topT: '0.15', widNom: '177.8', widTol: '0.5', lenNom: '1219.2', lenTol: '0.5', n: 3,
     vals: { vis: ['Accepted', 'Accepted', 'Accepted'],
       thk: ['2.05', '2.03', '2.00', '2.08', '2.10', '2.08', '2.08', '2.10', '2.07'],
       len: ['1219.59', '1219.55', '1219.58', '1219.53', '1219.53', '1219.55', '1219.58', '1219.54', '1219.46'],
