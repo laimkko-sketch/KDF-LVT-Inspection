@@ -145,7 +145,7 @@ App.Insp = { exportXlsx: (...a) => exportXlsx(...a), printReports: (...a) => pri
 let R = null;          // 편집 중 성적서
 function blank() {
   const last = JSON.parse(localStorage.getItem('kdf_last_insp') || '{}');
-  return { id: uid(), no: '', status: 'draft', date: today(), shift: '주간', client: last.client || '', product: '', ptn: '', lot: '', machine: App.INLINE_MACHINES.includes(last.machine) ? last.machine : '', prodMgr: '', emboss: '', msId: '',
+  return { id: uid(), no: '', status: 'draft', date: today(), shift: '주간', client: last.client || '', product: '', ptn: '', lot: '', machine: App.splitMachine(last.machine) ? last.machine : '', prodMgr: '', emboss: '', msId: '',
     thk: '', topT: '', widNom: '', widTol: '', lenNom: '', lenTol: '', n: 5, vals: {}, photos: [], inspector: last.inspector || '', reviewer: '', approver: '', remark: '', rev: 0 };
 }
 function datalist(id, key) { const set = [...new Set(App.data.reports.map(r => r[key]).filter(Boolean))].slice(0, 80); return `<datalist id="${id}">${set.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`; }
@@ -170,13 +170,14 @@ function renderForm(view, params) {
       ${f('product', '제품명', 'list="dl-product" placeholder="예) Bevel LVT"')}
       ${f('ptn', 'PTN No.', 'list="dl-ptn" placeholder="AW-"')}
       ${f('lot', 'PO / LOT No.', 'placeholder="PO-"')}
-      ${f('machine', '호기 / 설비', 'list="dl-machine" placeholder="예) ' + App.INLINE_MACHINES[0] + '"')}
+      <div class="field"><label>공장명</label><select id="m-plant"><option value="">선택</option>${Object.keys(App.PLANTS).map(p => `<option>${p}</option>`).join('')}</select></div>
+      <div class="field"><label>호기</label><select id="m-no"></select><input type="hidden" data-k="machine" value="${esc(R.machine)}"><div class="help" id="m-old"></div></div>
       ${f('prodMgr', '생산담당자', 'list="dl-prod" placeholder="생산 담당 성명"')}
       ${f('emboss', '엠보', 'placeholder="예) 세미와일드"')}
       <div class="field fspan2"><label>마스터 샘플 연결</label><select data-k="msId"><option value="">선택 안 함</option>${msOpts}</select></div>
     </div>
     <div id="ms-sug"></div>
-    ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}<datalist id="dl-machine">${App.INLINE_MACHINES.map(m => `<option value="${esc(m)}">`).join('')}</datalist>${datalist('dl-prod', 'prodMgr')}
+    ${datalist('dl-client', 'client')}${datalist('dl-product', 'product')}${datalist('dl-ptn', 'ptn')}${datalist('dl-prod', 'prodMgr')}
   </div></div>
 
   <div class="card"><div class="card-h"><h3>제품 규격</h3><span class="hint" id="spec-str"></span></div><div class="card-b">
@@ -223,6 +224,7 @@ function renderForm(view, params) {
     updSpec();
     if (['client', 'product', 'ptn', 'lot', 'msId'].includes(k)) { clearTimeout(view._msT); view._msT = setTimeout(drawSug, 350); }
   }));
+  bindMachine(view);
   /* 거래처·제품명·PTN을 입력하면 마스터 샘플 자동 추천 */
   function drawSug() {
     const box = $('#ms-sug', view); if (!box || !App.MS || !App.MS.match) return;
@@ -244,6 +246,23 @@ function renderForm(view, params) {
   buildSheet(); renderPhotos(); updSpec();
 }
 function updSpec() { const el = $('#spec-str'); if (el) el.textContent = specStr(R) ? 'SPEC  ' + specStr(R) : ''; }
+/* 공장명을 고르면 그 공장의 호기만 나온다. 예전 이름으로 저장된 성적서는 새로 고르기 전까지 그 이름을 유지한다 */
+function bindMachine(view) {
+  const plant = $('#m-plant', view), no = $('#m-no', view), val = $('[data-k="machine"]', view), help = $('#m-old', view);
+  const cur = App.splitMachine(val.value), old = cur ? '' : val.value;
+  const fill = sel => {
+    const list = App.PLANTS[plant.value] || [];
+    no.disabled = !list.length;
+    no.innerHTML = `<option value="">${list.length ? '선택' : '공장명 먼저 선택'}</option>` + list.map(m => `<option>${m}</option>`).join('');
+    no.value = sel;
+    help.textContent = old && !plant.value ? `기존 입력: ${old}` : '';
+  };
+  const set = () => { R.machine = val.value = plant.value ? App.joinMachine(plant.value, no.value) : old; };
+  plant.value = cur ? cur.plant : '';
+  fill(cur ? cur.no : '');
+  plant.onchange = () => { const list = App.PLANTS[plant.value] || []; fill(list.length === 1 ? list[0] : ''); set(); };
+  no.onchange = set;
+}
 function collect() { $$('#view [data-k]').forEach(el => { R[el.dataset.k] = el.value; }); }
 
 function buildSheet() {

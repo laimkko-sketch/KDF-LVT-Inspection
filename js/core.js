@@ -46,8 +46,26 @@ const I = {
 };
 const icon = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${I[k] || ''}</svg>`;
 App.icon = icon;
-/* 인라인 설비 이름: 배합표와 검사성적서가 같은 목록을 쓴다 */
-App.INLINE_MACHINES = ['인라인1호기(아산)', '인라인2호기(보령)', '인라인3호기(보령)', '인라인4호기(보령)'];
+/* 설비 이름은 모든 화면과 출력물에서 '(보령)인라인2호기' 형식 하나로 쓴다.
+   성적서는 공장명과 호기를 따로 고르고(App.PLANTS), 배합표는 전체 설비(App.MACHINES)에서 고른다 */
+App.PLANTS = { '아산': ['인라인1호기'], '보령': ['인라인2호기', '인라인3호기', '인라인4호기'] };
+App.joinMachine = (plant, no) => plant ? `(${plant})${no || ''}` : '';
+App.INLINE_MACHINES = Object.entries(App.PLANTS).flatMap(([p, l]) => l.map(m => App.joinMachine(p, m)));
+App.MACHINES = [...App.INLINE_MACHINES, '(아산)중하지1호기', '(보령)중하지2호기', '(보령)중하지3호기', '(아산)투명1호기', '(보령)투명2호기'];
+App.splitMachine = v => {
+  const [, plant, no] = /^\((.+?)\)(.*)$/.exec(String(v || '')) || [];
+  return App.PLANTS[plant] && (!no || App.PLANTS[plant].includes(no)) ? { plant, no } : null;
+};
+/* 예전 이름 → 지금 이름 (2026-12-23 사용자 확인). 모든 기기가 읽을 때 같은 규칙으로 각자 바꾸고,
+   원래 이름은 machineOld에 남긴다. '인라인2호기(보령)'처럼 공장명이 뒤에 붙은 이름은 순서만 바꾼다 */
+App.OLD_MACHINES = { '1라인 (보령공장)': '(보령)인라인2호기', '1호기': '(보령)인라인2호기', '2호기': '(보령)인라인3호기', '아산공장': '(아산)인라인1호기' };
+App.fixMachine = x => {
+  const old = String(x.machine || '').trim();
+  const name = Object.hasOwn(App.OLD_MACHINES, old) ? App.OLD_MACHINES[old] : old.replace(/^((?:인라인|중하지|투명)\d호기)\((아산|보령)\)$/, '($2)$1');
+  if (name === old) return false;
+  x.machineOld = old; x.machine = name;
+  return true;
+};
 
 /* ---------- KDF BI (원본 로고를 벡터로 재구성) ---------- */
 let gid = 0;
@@ -162,12 +180,13 @@ const DB = App.DB = {
     }
     const upgraded = App.upgradeItems(App.data.settings), heat = App.ensureHeatCurl(App.data.settings), cold = App.ensureColdCurl(App.data.settings);
     if (upgraded || heat || cold) await tx('kv', 'readwrite', st => st.put({ id: 'settings', value: App.data.settings }));
+    for (const f of App.data.formulas) if (App.fixMachine(f)) await tx('formulas', 'readwrite', st => st.put(f));
     await this.rejudge();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   },
-  /* 저장된 성적서의 종합 판정을 현재 규격으로 맞춤 (기기 안에만 저장, 모든 기기가 같은 규격으로 각자 계산) */
+  /* 저장된 성적서의 종합 판정과 호기 이름을 현재 기준으로 맞춤 (기기 안에만 저장, 모든 기기가 같은 규격으로 각자 계산) */
   async rejudge() {
-    for (const r of App.data.reports) if (App.Insp.applyJudge(r)) await tx('reports', 'readwrite', st => st.put(r));
+    for (const r of App.data.reports) { const renamed = App.fixMachine(r); if (App.Insp.applyJudge(r) || renamed) await tx('reports', 'readwrite', st => st.put(r)); }
   },
   async put(store, obj) {
     const list = App.data[store];

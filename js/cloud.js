@@ -132,7 +132,7 @@ async function applyRow(r) {
     } else {
       const list = App.data[r.store];
       if (r.deleted || !r.data) { App.data[r.store] = list.filter(x => x.id !== r.id); await App.DB.local.del(r.store, r.id); }
-      else { if (r.store === 'reports') App.Insp.applyJudge(r.data); const i = list.findIndex(x => x.id === r.id); if (i >= 0) list[i] = r.data; else list.push(r.data); await App.DB.local.put(r.store, r.data); }
+      else { if (r.store === 'reports' || r.store === 'formulas') App.fixMachine(r.data); if (r.store === 'reports') App.Insp.applyJudge(r.data); const i = list.findIndex(x => x.id === r.id); if (i >= 0) list[i] = r.data; else list.push(r.data); await App.DB.local.put(r.store, r.data); }
     }
     window.dispatchEvent(new CustomEvent('kdf-remote', { detail: { store: r.store, id: r.id } }));
     return true;
