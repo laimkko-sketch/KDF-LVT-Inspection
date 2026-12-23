@@ -27,7 +27,7 @@ function itemData(it, list) {
       rows.forEach(x => { x.v = x.v.map(v => +(v - (x.sp?.target ?? 0)).toFixed(6)); });
       note = `기준치수가 다른 제품(${noms.length}종)이 섞여 있어 편차(측정값 − 기준값)로 분석합니다. 공차는 최빈값 ${tol} 적용 · 제품/PTN 필터로 좁히면 실측값으로 분석됩니다.`;
     }
-  } else { lsl = App.num(it.lsl); usl = App.num(it.usl); target = App.num(it.target); }
+  } else { lsl = App.num(it.lsl); usl = App.num(it.usl); target = App.num(it.target); if (App.num(it.avgUsl) != null) note = `측정값 하나하나를 개별 기준(${usl != null ? '≤ ' + usl : '없음'})으로 분석합니다. 성적서 판정에는 시료 평균 ≤ ${it.avgUsl} 기준도 함께 적용됩니다.`; }
   return { rows, subgroups: rows.map(x => x.v), lsl, usl, target, warn: it.mode === 'fixed' ? App.num(it.warn) : null, dev, note };
 }
 const cpkColor = v => v == null ? '#cbd3df' : v >= 1.33 ? '#2f9d5a' : v >= 1 ? '#e0a21b' : '#e04f5f';
