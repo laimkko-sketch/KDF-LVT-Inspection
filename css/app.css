@@ -585,3 +585,19 @@ table.t td.alert{color:#c4162a;font-weight:650}
 .ms-sug-h{font-weight:800;font-size:13px;margin:14px 0 8px;color:var(--blue2,#3d5bb8)}
 #ms-sug .msl{margin-bottom:8px}
 @media (max-width:760px){.msl{flex-direction:column}.msl-img{flex-basis:auto;height:180px}.msl-kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- 수정 이력 ---------- */
+.hist-f{margin-bottom:14px}
+.hist-f small{opacity:.65;font-weight:600}
+.hist-i{display:flex;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line2)}
+.hist-i:last-child{border-bottom:none}
+.hist-c{flex:0 0 104px}
+.hist-b{flex:1;min-width:0}
+.hist-t{font-size:14.5px;font-weight:750;line-height:1.5}
+.hist-b p{margin:6px 0 0;color:var(--t2);font-size:13px;line-height:1.65;max-width:72ch;word-break:keep-all}
+.hist-d{margin:8px 0 0;display:grid;gap:6px}
+.hist-d>div{display:flex;gap:12px;align-items:baseline;font-size:13px}
+.hist-d dt{flex:0 0 96px;color:var(--t2);font-weight:650}
+.hist-d dd{margin:0;display:flex;gap:4px 8px;flex-wrap:wrap;word-break:keep-all;font-variant-numeric:tabular-nums}
+.hist-d .old{color:var(--t2)} .hist-d .ar{color:var(--t3)}
+@media (max-width:600px){ .hist-i{flex-direction:column;gap:8px;padding:14px} .hist-c{flex-basis:auto} .hist-d dt{flex-basis:84px} }
