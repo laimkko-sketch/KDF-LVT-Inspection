@@ -33,10 +33,28 @@ function heatOf(r, id, s) {
 const sgn = (v, d) => v == null ? '' : (+v.toFixed(d) > 0 ? '+' : '') + (+v.toFixed(d) || 0).toFixed(d).replace('-', '−');
 /* 상세·출력용: 변화율 아래에 붙는 가열 전·후 평균 행 */
 function heatRows(r, it) {
+  if (RI[it.id]) return riRows(r, it);
   if (!HEAT[it.id]) return [];
   const h = Array.from({ length: r.n }, (_, s) => heatOf(r, it.id, s)); if (!h.some(x => x.any)) return [];
   return [['가열 전 (mm)', h.map(x => x.b == null ? '' : x.b.toFixed(2))], ['가열 후 (mm)', h.map(x => x.a == null ? '' : x.a.toFixed(2))], ['변화량 (mm)', h.map(x => sgn(x.d, 2))]];
 }
+
+/* ---------- 잔류압입률 ----------
+   원본 두께(mm)는 r.ri = { t0: [초기], h1: [1시간 후], h24: [24시간 후] } 에 시료별로 저장, 압입률(%)은 r.vals 에 저장.
+   압입률 = (초기 두께 − 잔류 두께) ÷ 초기 두께 × 100 */
+const RI = { ri1: { k: 'h1', t: '1시간 후' }, ri24: { k: 'h24', t: '24시간 후' } }, RI_KEYS = ['t0', 'h1', 'h24'];
+/* over = 잔류 두께가 초기 두께보다 큼 (입력 오류로 보고 계산하지 않음) */
+function riOf(r, id, s) {
+  const a = num(r.ri?.t0?.[s]), b = num(r.ri?.[RI[id].k]?.[s]), ok = a > 0 && b > 0, over = ok && b > a;
+  return { a, b, over, pct: ok && !over ? (a - b) / a * 100 : null };
+}
+const thkText = x => x == null ? '' : x.toFixed(Math.max(2, (String(x).split('.')[1] || '').length));
+function riRows(r, it) {
+  const h = Array.from({ length: r.n }, (_, s) => riOf(r, it.id, s)); if (!h.some(x => x.b != null)) return [];
+  return [['초기 두께 (mm)', h.map(x => thkText(x.a))], [RI[it.id].t + ' (mm)', h.map(x => thkText(x.b))]];
+}
+/* 측정 원본 행이 붙는 항목에서 결과값 행의 이름 */
+const rateName = it => RI[it.id] ? '압입률' : '변화율';
 
 /* ---------- 규격 / 판정 ---------- */
 /* 마이너스 공차를 허용하지 않는 거래처인지 */
@@ -58,13 +76,14 @@ function specOf(it, r) {
     if (tol == null) return { lsl: null, usl: null, target: nom };
     return { lsl: +(nom - tol).toFixed(6), usl: +(nom + tol).toFixed(6), target: nom, tol };
   }
-  return { lsl: num(it.lsl), usl: num(it.usl), target: num(it.target), warn: num(it.warn) };
+  return { lsl: num(it.lsl), usl: num(it.usl), target: num(it.target), warn: num(it.warn), avgUsl: num(it.avgUsl) };
 }
 function specText(it, sp) {
   if (it.mode === 'okng') return `${it.ok} 기준`;
   if (!sp) return '참고';
   const d = it.dec ?? 3, f = v => (+v).toFixed(d).replace(/\.?0+$/, m => m.includes('.') ? '' : m);
   if (sp.tolP != null) return `${(+sp.target).toFixed(d)} +${(+sp.tolP).toFixed(2)} / −${(+sp.tolM).toFixed(2)}`;
+  if (sp.avgUsl != null) return `평균 ≤ ${f(sp.avgUsl)}${sp.usl != null ? ` · 개별 ≤ ${f(sp.usl)}` : ''}`;
   if (sp.lsl != null && sp.usl != null) {
     const mid = (sp.lsl + sp.usl) / 2, h = (sp.usl - sp.lsl) / 2;
     if (sp.target != null && Math.abs(sp.target - mid) < 1e-9) return `${f(mid)} ± ${f(h)}`;
@@ -87,15 +106,20 @@ function judgeVal(it, v, sp) {
 /* 주의: 규격(USL)은 만족하지만 내부규격(warn)을 넘은 값. 판정은 합격 */
 const isWarn = (it, v, sp) => { if (!sp || sp.warn == null || judgeVal(it, v, sp) === false) return false; let x = num(v); if (x == null) return false; if (it.abs) x = Math.abs(x); return x > sp.warn + 1e-12; };
 const judgeText = (it, v, sp) => { const j = judgeVal(it, v, sp); return j === false ? 'NG' : isWarn(it, v, sp) ? '주의' : j === true ? 'OK' : ''; };
+/* 시료 평균 기준(avgUsl)을 넘었는지. 화면에 보이는 자릿수로 반올림한 평균으로 판정 */
+const avgNg = (r, it, sp) => { if (!sp || sp.avgUsl == null) return false; const v = numVals(r, it.id); return v.length > 0 && +SPC.mean(v).toFixed(it.dec ?? 3) > sp.avgUsl + 1e-12; };
+/* 항목 전체의 불합격 여부: 개별값 또는 시료 평균 */
+const itemNg = (r, it, sp = specOf(it, r)) => cells(r, it).some(v => judgeVal(it, v, sp) === false) || avgNg(r, it, sp);
+const hasSpec = sp => !!sp && (sp.lsl != null || sp.usl != null || sp.avgUsl != null);
 const JPILL = { NG: '<span class="pill ng">NG</span>', '주의': '<span class="pill warn">주의</span>', OK: '<span class="pill ok">OK</span>' };
 const cautionIds = r => items().filter(it => { const sp = specOf(it, r); return cells(r, it).some(v => isWarn(it, v, sp)); }).map(it => it.id);
 /* 내부자료 항목(internal)은 성적서마다 「성적서 공개」를 켜야 출력물과 종합 판정에 포함. 끄면 앱 안에서만 '내부 NG'로 표시 */
 const isPrivate = (r, it) => !!it.internal && !r.pub?.[it.id];
-const internalNg = r => items().filter(it => { if (!isPrivate(r, it)) return false; const sp = specOf(it, r); return cells(r, it).some(v => judgeVal(it, v, sp) === false); }).map(it => it.id);
+const internalNg = r => items().filter(it => { return isPrivate(r, it) && itemNg(r, it); }).map(it => it.id);
 const privTag = (r, it) => !it.internal ? '' : isPrivate(r, it) ? '<span class="pill gray">내부자료 · 성적서 미표기</span>' : '<span class="pill blue">성적서 공개</span>';
 function judgeReport(r) {
   const ng = []; let any = false;
-  items().filter(it => !isPrivate(r, it)).forEach(it => { const sp = specOf(it, r); cells(r, it).forEach(v => { const j = judgeVal(it, v, sp); if (j !== null) any = true; if (j === false && !ng.includes(it.id)) ng.push(it.id); }); });
+  items().filter(it => !isPrivate(r, it)).forEach(it => { const sp = specOf(it, r); cells(r, it).forEach(v => { const j = judgeVal(it, v, sp); if (j !== null) any = true; if (j === false && !ng.includes(it.id)) ng.push(it.id); }); if (sp?.avgUsl != null && numVals(r, it.id).length) any = true; if (avgNg(r, it, sp) && !ng.includes(it.id)) ng.push(it.id); });
   return { result: !any ? null : (ng.length ? 'fail' : 'pass'), ngItems: ng };
 }
 /* 저장된 종합 판정을 현재 규격으로 갱신. 바뀌었으면 true */
@@ -168,7 +192,7 @@ function renderForm(view, params) {
     <div class="help muted" style="font-size:11.5px;margin-top:8px">KDF 기준: 두께 +0.13/−0.10mm, 마모층(상지) ±0.02mm(HMTX·홈디포는 마이너스 불가, +0.02/−0.00). 길이 공차는 기준의 0.15%(최대 0.5mm), 폭은 0.10%(최대 0.4mm)로 자동 계산되며 직접 수정할 수 있습니다.</div>
   </div></div>
 
-  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 아래 칸 · Tab 옆 칸 · 가열치수변화와 Heat Curl은 칸을 누르면 전·후 입력창이 열립니다</span><div class="sp"></div>
+  <div class="card"><div class="card-h"><h3>측정값</h3><span class="hint">노란 칸에 입력 · Enter 아래 칸 · Tab 옆 칸 · 가열치수변화, Heat Curl, 잔류압입률은 칸을 누르면 측정값 입력창이 열립니다</span><div class="sp"></div>
       <span style="font-size:12px;color:var(--t2);font-weight:650">시료 수</span>
       <select class="inp" id="n-sel" style="width:auto;padding:6px 10px">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => `<option ${i === R.n ? 'selected' : ''}>${i}</option>`).join('')}</select></div>
     <div class="card-b" style="padding:12px"><div class="sheet-wrap"><table class="sheet" id="sheet"></table></div></div></div>
@@ -254,6 +278,7 @@ function buildSheet() {
       for (let i = 0; i < n; i++) {
         const idx = i * pp + p, v = vals[idx] ?? '';
         if (HEAT[it.id]) h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}" value="${esc(v)}">${heatCell(it, i, v)}</button></td>`;
+        else if (RI[it.id]) h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}" value="${esc(v)}">${riCell(it, i, v)}</button></td>`;
         else if (it.id === 'hc') h += `<td class="in heat"><button type="button" data-heat="${i}" data-i="${idx}"></button></td>`;
         else if (it.mode === 'okng') h += `<td class="in"><select data-i="${idx}"><option value=""></option><option ${v === it.ok ? 'selected' : ''}>${esc(it.ok)}</option><option ${v === it.ng ? 'selected' : ''}>${esc(it.ng)}</option></select></td>`;
         else h += `<td class="in"><input type="number" step="any" inputmode="decimal" data-i="${idx}" value="${esc(v)}"></td>`;
@@ -268,10 +293,11 @@ function buildSheet() {
     c.onchange = () => { R.pub = { ...R.pub, [c.dataset.pub]: c.checked }; show(); live(); }; show(); });
   tbl.oninput = tbl.onchange = e => { const tr = e.target.closest('tr[data-it]'); if (!tr || e.target.dataset.i == null) return; const id = tr.dataset.it, i = +e.target.dataset.i;
     (R.vals[id] = R.vals[id] || [])[i] = e.target.value; judgeRow(id); live(); };
-  tbl.onclick = e => { const b = e.target.closest('[data-heat]'); if (b) openHeat(b.closest('tr').dataset.it, +b.dataset.heat, e.detail === 0); };
+  tbl.onclick = e => { const b = e.target.closest('[data-heat]'); if (!b) return; const id = b.closest('tr').dataset.it; (RI[id] ? openRi : openHeat)(id, +b.dataset.heat, e.detail === 0); };
   live();
 }
 const heatCell = (it, s, v) => { const h = heatOf(R, it.id, s); return v !== '' && v != null ? `${esc(v)}<small>${h.d != null ? sgn(h.d, 2) + ' mm' : '결과값만 있음'}</small>` : h.any ? `<em>${h.nb ? '가열 후 대기' : '가열 전 없음'}</em>` : '<em>전·후 입력</em>'; };
+const riCell = (it, s, v) => { const h = riOf(R, it.id, s); return v !== '' && v != null ? `${esc(v)}<small>${h.pct != null ? `${thkText(h.a)} → ${thkText(h.b)}` : '결과값만 있음'}</small>` : h.over ? '<em>두께 확인</em>' : h.b != null ? '<em>초기 두께 없음</em>' : h.a != null ? `<em>${RI[it.id].t} 대기</em>` : '<em>측정값 입력</em>'; };
 /* 시료 1개의 Curl 상태: 전·후 값, 변화량, 규격을 벗어난 항목 이름 */
 function curlOf(s) {
   const b = R.vals.cu1?.[s] ?? '', a = R.vals.cu2?.[s] ?? '', hc = itemById('hc'), d = cells(R, hc)[s];
@@ -289,15 +315,56 @@ function drawHeatCurl() {
   const res = $('#sheet tr[data-it="hc"] [data-res]'), v = numVals(R, 'hc');
   if (cs.some(c => c.ng.length)) res.innerHTML = `${v.length ? `<b class="mono">${fmt(SPC.mean(v), itemById('hc').dec ?? 2)}</b><br>` : ''}${JPILL.NG}`;
 }
+/* 입력창 위쪽의 시료 평균과 판정. list = [{ id, label, ng }] */
+const DONE_BTN = '<button class="btn pri" data-close data-enter>입력 완료 <kbd>Ctrl+Enter</kbd></button>';
+function avgBox(box, list) {
+  box.innerHTML = list.map(({ id, label, ng }) => { const it = itemById(id), sp = specOf(it, R), v = numVals(R, id), over = avgNg(R, it, sp), bad = ng || itemNg(R, it, sp);
+    return `<div><span class="muted">${esc(label)} 평균${v.length ? ` (시료 ${v.length}개)` : ''}</span><b class="mono">${v.length ? `${fmt(SPC.mean(v), it.dec ?? 3)}${it.unit === '%' ? '%' : ' ' + esc(it.unit || '')}` : '—'}</b>${!v.length ? '' : !hasSpec(sp) ? '<span class="muted">참고값</span>' : JPILL[bad ? 'NG' : v.some(x => isWarn(it, x, sp)) ? '주의' : 'OK']}${over ? '<span class="ng-t">평균 초과</span>' : bad && sp.avgUsl != null ? '<span class="ng-t">개별값 초과</span>' : ''}</div>`; }).join('');
+}
+/* 잔류압입률 입력창: 시료마다 초기·1시간 후·24시간 후 두께를 넣으면 압입률과 평균을 계산해 입력표에 바로 반영 */
+function openRi(id, s0, byKey) {
+  const ids = Object.keys(RI).filter(itemById), last = ids[ids.length - 1], T = { t0: '초기 두께', h1: RI.ri1.t, h24: RI.ri24.t };
+  const keys = RI_KEYS.filter(k => k === 't0' || ids.some(i => RI[i].k === k));
+  const keep = {};   // 측정값 없이 결과값(%)만 있던 시료: 두께를 넣기 전까지 그대로 둠
+  ids.forEach(k => { keep[k] = Array.from({ length: R.n }, (_, s) => riOf(R, k, s).b != null ? '' : R.vals[k]?.[s] ?? ''); });
+  const m = App.modal({ title: '잔류압입률 입력', wide: true, body: `<div class="heat-help">압입률(%) = (초기 두께 − 잔류 두께) ÷ 초기 두께 × 100<br>${ids.map(k => { const it = itemById(k), sp = specOf(it, R); return `${esc(it.name)} <b style="white-space:nowrap">${esc(specText(it, sp))}${hasSpec(sp) ? ' ' + esc(it.unit || '') : ''}</b>`; }).join(' &nbsp;|&nbsp; ')}</div><div class="heat-avg"></div><div class="heat-list">${Array.from({ length: R.n }, (_, i) => `<div class="heat-s" data-s="${i}"><div class="heat-sh"><b>Sample ${i + 1}</b><div class="heat-res"></div><button type="button" class="btn sm ghost" data-clr="${i}">비우기</button></div>
+      <div class="heat-c c${keys.length}">${keys.map(k => `<label>${T[k]} (mm)<input type="number" step="any" min="0" inputmode="decimal" data-k2="${k}" data-ix="${i}" aria-label="Sample ${i + 1} ${T[k]}" value="${esc(R.ri?.[k]?.[i] ?? '')}"></label>`).join('')}</div><div class="heat-warn"></div></div>`).join('')}</div>`,
+    foot: `<span class="muted" style="flex:1;font-size:12px;min-width:180px">초기 두께만 먼저 넣고 임시저장한 뒤 이어서 입력할 수 있습니다. · Enter 아래 칸, Tab 옆 칸</span>${DONE_BTN}`,
+    onClose: () => { const b = byKey && $(`#sheet tr[data-it="${last}"] [data-heat="${R.n - 1}"]`); if (b) App.keyNav.down(b); } });   // 한 창에서 전체 시료를 넣으므로 마지막 시료의 다음 칸으로
+  const q = s => m.el.querySelector(s);
+  const result = s => {
+    const box = q(`[data-s="${s}"]`), hs = ids.map(k => ({ k, it: itemById(k), v: R.vals[k]?.[s] ?? '', h: riOf(R, k, s) }));
+    box.querySelector('.heat-res').innerHTML = hs.map(({ k, it, v }) => `<span class="ri-r"><span class="muted">${k === 'ri1' ? '1hr' : '24hr'}</span> <b class="mono">${v === '' ? '—' : esc(v) + '%'}</b> ${JPILL[judgeText(it, v, specOf(it, R))] || ''}</span>`).join('');
+    box.querySelector('.heat-warn').textContent = hs.some(x => x.h.over) ? '잔류 두께가 초기 두께보다 커서 계산하지 않았습니다. 입력한 숫자를 확인해 주세요.' : hs.some(x => x.h.pct > 30) ? '압입률이 30%를 넘습니다. 입력한 숫자를 확인해 주세요.' : hs.some(x => x.h.b != null && x.h.a == null) ? '초기 두께를 넣으면 계산됩니다.' : '';
+    avgBox(q('.heat-avg'), ids.map(k => ({ id: k, label: k === 'ri1' ? '1hr' : '24hr' })));
+  };
+  const sync = s => {
+    ids.forEach(k => { const it = itemById(k), h = riOf(R, k, s), vals = R.vals[k] = R.vals[k] || []; for (let i = 0; i < R.n; i++) vals[i] = vals[i] ?? '';
+      vals[s] = h.pct != null ? h.pct.toFixed(it.dec ?? 2) : h.b != null ? '' : keep[k][s];
+      const btn = $(`#sheet tr[data-it="${k}"] [data-heat="${s}"]`); if (btn) { btn.value = vals[s]; btn.innerHTML = riCell(it, s, vals[s]); }
+      judgeRow(k); });
+    result(s); live();
+  };
+  const set = (k, s, v) => { const w = R.ri = R.ri || {}; RI_KEYS.forEach(x => { w[x] = w[x] || []; for (let i = 0; i < R.n; i++) w[x][i] = w[x][i] ?? ''; }); w[k][s] = v; };
+  m.el.addEventListener('input', e => { const k = e.target.dataset.k2; if (!k) return; const s = +e.target.dataset.ix; set(k, s, e.target.value); sync(s); });
+  m.el.addEventListener('click', e => { const c = e.target.closest('[data-clr]'); if (!c) return; const s = +c.dataset.clr;
+    RI_KEYS.forEach(k => set(k, s, '')); ids.forEach(k => { keep[k][s] = ''; }); m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); sync(s); });
+  m.el.addEventListener('keydown', e => { if (e.key === 'Escape') m.close(); });
+  m.el.addEventListener('keydone', () => { byKey = true; });   // Ctrl+Enter로 닫으면 다음 칸에서 계속
+  for (let i = 0; i < R.n; i++) result(i);
+  const k0 = keys.find(k => (R.ri?.[k]?.[s0] ?? '') === '') || 't0', el = q(`[data-k2="${k0}"][data-ix="${s0}"]`);
+  if (s0) el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true });
+}
 /* 가열 전·후 치수 입력창. 입력하는 즉시 성적서에 반영되어 창을 닫아도 값이 남는다 */
 function openHeat(id, s0, byKey) {
   const keep = {};   // 원본 없이 결과값만 있던 시료: 전·후를 다시 비우면 되돌림
   Object.keys(HEAT).forEach(k => { keep[k] = Array.from({ length: R.n }, (_, s) => heatOf(R, k, s).any ? '' : R.vals[k]?.[s] ?? ''); });
   const tabs = [...Object.keys(HEAT), 'hc'].filter(itemById);
-  const m = App.modal({ title: '가열 전·후 입력', wide: true, body: `<div class="seg heat-tab">${tabs.map(k => `<button type="button" data-tab="${k}">${HEAT[k]?.t || 'Curl'}</button>`).join('')}</div><div class="heat-help"></div><div class="heat-list"></div>`,
-    foot: '<span class="muted" style="flex:1;font-size:12px;min-width:180px">가열 전 값만 먼저 넣고 임시저장한 뒤, 가열 후 이어서 입력할 수 있습니다. · Enter 아래 칸, Tab 옆 칸</span><button class="btn pri" data-close>입력 완료</button>',
+  const m = App.modal({ title: '가열 전·후 입력', wide: true, body: `<div class="seg heat-tab">${tabs.map(k => `<button type="button" data-tab="${k}">${HEAT[k]?.t || 'Curl'}</button>`).join('')}</div><div class="heat-help"></div><div class="heat-avg"></div><div class="heat-list"></div>`,
+    foot: '<span class="muted" style="flex:1;font-size:12px;min-width:180px">가열 전 값만 먼저 넣고 임시저장한 뒤, 가열 후 이어서 입력할 수 있습니다. · Enter 아래 칸, Tab 옆 칸</span>' + DONE_BTN,
     onClose: () => { const b = byKey && $(`#sheet tr[data-it="${id}"] [data-heat="${s0}"]`); if (b) App.keyNav.down(b); } });   // 키보드로 열었으면 입력표의 아래 칸에서 계속
   const q = s => m.el.querySelector(s);
+  const drawAvg = () => avgBox(q('.heat-avg'), [id === 'hc' ? { id, label: 'Heat Curl', ng: Array.from({ length: R.n }, (_, i) => curlOf(i)).some(c => c.ng.length) } : { id, label: HEAT[id].t + ' 변화율' }]);
   const result = s => {
     const it = itemById(id), h = heatOf(R, id, s), v = R.vals[id]?.[s] ?? '', box = q(`[data-s="${s}"]`);
     box.querySelector('.heat-res').innerHTML = v === '' ? `<span class="muted">${h.any ? (h.nb ? '가열 후 값을 넣으면 계산됩니다' : '가열 전 값이 필요합니다') : '—'}</span>`
@@ -305,6 +372,7 @@ function openHeat(id, s0, byKey) {
     box.querySelector('.heat-warn').textContent = Math.abs(h.pct) > 2 ? '변화율이 2%를 넘습니다. 입력한 숫자를 확인해 주세요.' : h.pct != null && h.miss ? '전·후가 모두 있는 위치만 계산했습니다.' : '';
     h.ps.forEach((x, p) => { box.querySelector(`[data-d="${p}"]`).textContent = x.a != null && x.b != null ? sgn(x.a - x.b, 2) : '—'; });
     ['b', 'a'].forEach(k => { box.querySelector(`[data-avg="${k}"]`).textContent = h[k] != null ? h[k].toFixed(2) : '—'; }); box.querySelector('[data-avg="d"]').textContent = h.d != null ? sgn(h.d, 2) : '—';
+    drawAvg();
   };
   const sync = s => {
     const it = itemById(id), h = heatOf(R, id, s); const vals = R.vals[id] = R.vals[id] || [];
@@ -317,6 +385,7 @@ function openHeat(id, s0, byKey) {
     const c = curlOf(s), box = q(`[data-s="${s}"]`), dn = k => itemById(k).name;
     box.querySelector('.heat-res').innerHTML = c.d !== '' ? `<span class="muted">Heat Curl</span> <b class="mono">${esc(c.d)} mm</b> ${c.ng.length ? JPILL.NG : JPILL.OK}` : `<span class="muted">${c.b !== '' ? '가열 후 값을 넣으면 계산됩니다' : c.a !== '' ? '가열 전 값이 필요합니다' : '—'}</span>`;
     box.querySelector('.heat-warn').textContent = c.ng.length ? `규격 초과: ${c.ng.map(dn).join(', ')}` : '';
+    drawAvg();
   };
   /* Curl: 시료마다 가열 전·후 값 1개씩 (성적서의 가열 전 Curl, 가열 후 Curl 값에 바로 저장) */
   const drawCurl = s => {
@@ -353,6 +422,7 @@ function openHeat(id, s0, byKey) {
     if (c && id === 'hc') { const s = +c.dataset.clr; CURL.forEach(k => setCurl(k, s, '')); m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); curlRes(s); drawHeatCurl(); live(); return; }
     if (c) { const s = +c.dataset.clr, w = R.raw?.[id]; keep[id][s] = ''; if (w) for (let p = 0; p < HP; p++) { w.b[s * HP + p] = ''; w.a[s * HP + p] = ''; } m.el.querySelectorAll(`[data-s="${s}"] input`).forEach(x => { x.value = ''; }); sync(s); } });
   m.el.addEventListener('keydown', e => { if (e.key === 'Escape') m.close(); });
+  m.el.addEventListener('keydone', () => { byKey = true; });
   draw(s0);
 }
 function judgeRow(id) {
@@ -362,8 +432,8 @@ function judgeRow(id) {
   if (it.mode === 'okng') { const v = cells(R, it); const ng = v.filter(x => x === it.ng).length, fill = v.filter(Boolean).length;
     res.innerHTML = !fill ? '<span class="muted">—</span>' : ng ? `<span class="pill ng">NG ${ng}</span>` : '<span class="pill ok">OK</span>'; return; }
   const v = numVals(R, it.id); if (!v.length) { res.innerHTML = '<span class="muted">—</span>'; return; }
-  const m = SPC.mean(v); const bad = v.some(x => judgeVal(it, x, sp) === false); const hasSpec = sp && (sp.lsl != null || sp.usl != null);
-  res.innerHTML = `<b class="mono">${fmt(m, it.dec ?? 3)}</b><br>${!hasSpec ? '<span class="muted" style="font-size:11px">참고</span>' : JPILL[bad ? 'NG' : v.some(x => isWarn(it, x, sp)) ? '주의' : 'OK']}`;
+  const m = SPC.mean(v); const over = avgNg(R, it, sp), bad = itemNg(R, it, sp);
+  res.innerHTML = `<b class="mono">${fmt(m, it.dec ?? 3)}</b><br>${!hasSpec(sp) ? '<span class="muted" style="font-size:11px">참고</span>' : JPILL[bad ? 'NG' : v.some(x => isWarn(it, x, sp)) ? '주의' : 'OK']}${over ? '<small class="ng-t" style="display:block">평균 초과</small>' : ''}`;
 }
 function live() {
   const j = judgeReport(R); const el = $('#live-verdict'); if (!el) return;
@@ -404,12 +474,15 @@ async function save(done) {
   if (done && j.result === null && !items().some(it => isPrivate(R, it) && numVals(R, it.id).length) && !(await App.confirm('입력된 측정값이 없습니다. 그래도 완료 처리할까요?'))) return;
   const wait = Object.keys(HEAT).filter(k => itemById(k) && Array.from({ length: R.n }, (_, s) => heatOf(R, k, s)).some(h => h.any && h.pct == null));
   if (itemById('hc') && Array.from({ length: R.n }, (_, s) => curlOf(s)).some(c => c.d === '' && (c.b !== '' || c.a !== ''))) wait.push('hc');
+  const riWait = Object.keys(RI).filter(k => itemById(k) && Array.from({ length: R.n }, (_, s) => s).some(s => { const h = riOf(R, k, s); return h.pct == null && (h.b != null || (h.a != null && !(R.vals[k]?.[s]))); }));
+  if (done && riWait.length && !(await App.confirm(`${riWait.map(k => esc(itemById(k).name)).join(', ')}: 두께가 일부만 입력되었거나 맞지 않아 압입률이 계산되지 않은 시료가 있습니다. 그래도 완료 처리할까요?`))) return;
   if (done && wait.length && !(await App.confirm(`${wait.map(k => esc(itemById(k).name)).join(', ')}: 가열 전·후 중 한쪽만 입력된 시료가 있어 변화가 계산되지 않았습니다. 그래도 완료 처리할까요?`))) return;
   const wasDone = App.data.reports.find(x => x.id === R.id)?.status === 'done';
   const removed = R._removed || []; delete R._removed;
   Object.assign(R, j, { updatedAt: nowStr() });
   R.vals = Object.fromEntries(Object.entries(R.vals).map(([k, v]) => { const it = itemById(k); let a = v.slice(0, R.n * P(it)); if (it && it.abs) a = a.map(x => x === '' || x == null || isNaN(+x) ? x : String(Math.abs(+x))); return [k, a]; }));
   if (R.raw) R.raw = Object.fromEntries(Object.entries(R.raw).map(([k, w]) => [k, { b: w.b.slice(0, R.n * HP), a: w.a.slice(0, R.n * HP) }]).filter(([, w]) => [...w.b, ...w.a].some(x => x !== '' && x != null)));
+  if (R.ri) { R.ri = Object.fromEntries(RI_KEYS.map(k => [k, (R.ri[k] || []).slice(0, R.n)])); if (!RI_KEYS.some(k => R.ri[k].some(x => x !== '' && x != null))) delete R.ri; }
   if (!R.no) R.no = nextNo(R.date);
   if (!R.createdAt) R.createdAt = nowStr();
   if (done) { if (wasDone) R.rev = (R.rev || 0) + 1; R.status = 'done'; R.completedAt = R.completedAt || nowStr(); }
@@ -465,7 +538,7 @@ function drawList() {
   } else if (LF.view === 'items') {
     const nums = its.filter(isNum);
     tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>판정</th>${nums.map(i => `<th class="num">${esc(i.name)}<br><span style="font-weight:500">X̄ ${esc(i.unit || '')}</span></th>`).join('')}</tr></thead><tbody>` +
-      list.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.no)}</b></td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${resultPill(r)}</td>${nums.map(i => { const v = numVals(r, i.id); const sp = specOf(i, r), ng = v.some(x => judgeVal(i, x, sp) === false), wn = v.some(x => isWarn(i, x, sp)); return `<td class="num mono" style="${ng ? 'color:var(--ng);font-weight:800' : wn ? 'color:var(--warn-t);font-weight:800' : ''}">${v.length ? fmt(SPC.mean(v), i.dec ?? 3) : '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
+      list.map(r => `<tr class="click" data-id="${r.id}"><td><b>${esc(r.no)}</b></td><td>${r.date}</td><td>${esc(r.client)}</td><td>${esc(r.ptn)}</td><td>${resultPill(r)}</td>${nums.map(i => { const v = numVals(r, i.id); const sp = specOf(i, r), ng = itemNg(r, i, sp), wn = v.some(x => isWarn(i, x, sp)); return `<td class="num mono" style="${ng ? 'color:var(--ng);font-weight:800' : wn ? 'color:var(--warn-t);font-weight:800' : ''}">${v.length ? fmt(SPC.mean(v), i.dec ?? 3) : '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`).join('') + '</tbody>';
   } else {
     const rows = []; list.forEach(r => its.forEach(i => { cells(r, i).forEach((v, k) => { if (v === '' || v == null) return; rows.push({ r, i, k, v }); }); }));
     tbl.innerHTML = `<thead><tr><th>번호</th><th>검사일</th><th>거래처</th><th>PTN</th><th>호기</th><th>항목</th><th class="num">시료</th><th class="num">측정값</th><th>규격</th><th>판정</th></tr></thead><tbody>` +
@@ -508,6 +581,12 @@ async function exportXlsx(list, fname, quiet) {
     for (let s = 0; s < r.n; s++) { const b = num(r.vals?.cu1?.[s]), a = num(r.vals?.cu2?.[s]); if (b != null || a != null) heat.push([...hd, 'Heat Curl', s + 1, '', pf(b, 3), pf(a, 3), b != null && a != null ? pf(a - b, 3) : '', '', '']); } });
   if (heat.length) App.xlTable(wb, '가열 전후', '가열 전·후 원본 데이터', sub + ' · 변화량 = 가열 후 − 가열 전 (−는 수축)',
     ['성적서 번호', '검사일', '거래처', '제품', 'PTN', 'LOT', '항목', '시료', '위치', '가열 전 (mm)', '가열 후 (mm)', '변화량 (mm)', '위치별 변화율 (%)', '시료 변화율 |%|'], heat, { freezeCols: 1 });
+  /* ⑤ 잔류압입 두께 원본 */
+  const ri = [];
+  list.forEach(r => Object.keys(RI).forEach(id => { const it = itemById(id); if (!it) return; for (let s = 0; s < r.n; s++) { const h = riOf(r, id, s); if (h.b == null) continue;
+    ri.push([r.no, r.date, r.client, r.product, r.ptn, r.lot, it.name, s + 1, h.a ?? '', h.b, h.pct != null ? pf(h.a - h.b, 3) : '', r.vals?.[id]?.[s] ?? '']); } }));
+  if (ri.length) App.xlTable(wb, '잔류압입', '잔류압입 두께 원본 데이터', sub + ' · 압입률 = (초기 두께 − 잔류 두께) ÷ 초기 두께',
+    ['성적서 번호', '검사일', '거래처', '제품', 'PTN', 'LOT', '항목', '시료', '초기 두께 (mm)', '잔류 두께 (mm)', '압입 깊이 (mm)', '압입률 (%)'], ri, { freezeCols: 1 });
   await App.xlSave(wb, fname || `KDF_검사데이터_${today()}.xlsx`);
   if (!quiet) App.toast(`엑셀 저장 완료 — 성적서 ${list.length}건 · 측정값 ${raw.length}개`, 'ok');
   return true;
@@ -545,14 +624,14 @@ async function renderDetail(view, [id]) {
   let rows = '', grp = null;
   its.forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const pp = P(it);
     if (it.grp !== grp) { grp = it.grp; rows += `<tr><td colspan="${r.n + 5}" style="background:#eef2f9;font-weight:800;font-size:11.5px;color:var(--navy3)">${esc(grp)}</td></tr>`; }
-    const nv = numVals(r, it.id); const m = nv.length ? SPC.mean(nv) : null; const bad = vals.some(x => judgeVal(it, x, sp) === false);
+    const nv = numVals(r, it.id); const m = nv.length ? SPC.mean(nv) : null; const bad = itemNg(r, it, sp);
     const hr = heatRows(r, it), span = pp > 1 ? pp + 1 : 1 + hr.length; const dec = it.dec ?? 3;
     const cell = x => { const j = judgeVal(it, x, sp); return `<td class="num mono" style="${j === false ? 'color:var(--ng);font-weight:800;background:#fdf1f2' : isWarn(it, x, sp) ? 'color:var(--warn-t);font-weight:800;background:#fff6e5' : ''}">${x === '' || x == null ? '<span class="muted">—</span>' : esc(x)}</td>`; };
     for (let p = 0; p < pp; p++) {
       rows += `<tr>${p === 0 ? `<td rowspan="${span}"><b>${esc(it.name)}</b><br>${privTag(r, it) || `<span class="muted" style="font-size:11px">${esc(it.method || '')}</span>`}</td><td rowspan="${span}" class="mono" style="font-size:12px">${esc(specText(it, sp))} ${esc(it.unit || '')}${warnText(it, sp) ? `<br><span class="warn-t">${esc(warnText(it, sp))}</span>` : ''}</td>` : ''}
-        <td class="muted" style="font-size:11.5px">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? '변화율 (%)' : ''}</td>${Array.from({ length: r.n }, (_, s) => cell(vals[s * pp + p])).join('')}
+        <td class="muted" style="font-size:11.5px">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? rateName(it) + ' (%)' : ''}</td>${Array.from({ length: r.n }, (_, s) => cell(vals[s * pp + p])).join('')}
         ${p === 0 ? `<td rowspan="${span}" class="num mono"><b>${m != null ? fmt(m, dec) : ''}</b>${nv.length > 1 ? `<br><span class="muted" style="font-size:11px">R ${fmt(Math.max(...nv) - Math.min(...nv), dec)}</span>` : ''}</td>
-        <td rowspan="${span}">${bad ? JPILL.NG : nv.some(x => isWarn(it, x, sp)) ? JPILL['주의'] : (sp && (sp.lsl != null || sp.usl != null)) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td>` : ''}</tr>`;
+        <td rowspan="${span}">${bad ? JPILL.NG + (avgNg(r, it, sp) ? '<small class="ng-t" style="display:block">평균 초과</small>' : '') : nv.some(x => isWarn(it, x, sp)) ? JPILL['주의'] : hasSpec(sp) || it.mode === 'okng' ? '<span class="pill ok">OK</span>' : '<span class="muted">참고</span>'}</td>` : ''}</tr>`;
     }
     hr.forEach(([l, v]) => { rows += `<tr style="background:#fafbfd"><td class="muted" style="font-size:11.5px">${l}</td>${v.map(x => `<td class="num mono muted">${x}</td>`).join('')}</tr>`; });
     if (pp > 1) rows += `<tr style="background:#f6f8ff"><td style="font-size:11.5px;font-weight:800;color:var(--blue2)">Average</td>${sampleMeans(r, it).map(x => `<td class="num mono" style="font-weight:800;color:var(--blue2)">${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
@@ -592,11 +671,11 @@ function reportDoc(r) {
     <tr><th>규격</th><td>${esc(specStr(r))}</td><th>호기</th><td>${esc(r.machine)}</td><th>생산담당자</th><td>${esc(r.prodMgr || '')}</td></tr>
     <tr><th>엠보</th><td>${esc(r.emboss || '-')}</td><th>마스터샘플</th><td>${ms ? esc(ms.code) : '-'}</td><th>검사자</th><td>${esc(r.inspector || '')}</td></tr></table>`;
   let rows = '', grp = null;
-  its.filter(it => !isPrivate(r, it)).forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = vals.some(x => judgeVal(it, x, sp) === false); const pp = P(it);
+  its.filter(it => !isPrivate(r, it)).forEach(it => { const vals = cells(r, it); if (!vals.some(x => x !== '' && x != null)) return; const sp = specOf(it, r); const bad = itemNg(r, it, sp); const pp = P(it);
     if (it.grp !== grp) { grp = it.grp; rows += `<tr class="g"><td colspan="${N + 6}">${esc(grp)}</td></tr>`; }
     if (it.mode === 'okng') { rows += `<tr><td class="l"><b>${esc(it.name)}</b></td><td>${esc(it.method || '')}</td><td>${esc(it.ok)}</td><td></td>${Array.from({ length: N }, (_, i) => `<td class="${vals[i] === it.ng ? 'ng' : ''}">${esc(vals[i] || '')}</td>`).join('')}<td></td><td class="${bad ? 'ng' : ''}">${bad ? 'NG' : 'OK'}</td></tr>`; return; }
-    const nv = numVals(r, it.id); const hasSpec = sp && (sp.lsl != null || sp.usl != null); const hr = heatRows(r, it), span = pp > 1 ? pp + 1 : 1 + hr.length; const dec = it.dec ?? 3;
-    for (let p = 0; p < pp; p++) rows += `<tr>${p === 0 ? `<td rowspan="${span}" class="l"><b>${esc(it.name)}</b></td><td rowspan="${span}">${esc(it.method || '')}</td><td rowspan="${span}">${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>` : ''}<td class="pt">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? '변화율' : ''}</td>${Array.from({ length: N }, (_, s) => { const x = vals[s * pp + p]; return `<td class="${judgeVal(it, x, sp) === false ? 'ng' : ''}">${esc(x ?? '')}</td>`; }).join('')}${p === 0 ? `<td rowspan="${span}"><b>${nv.length ? fmt(SPC.mean(nv), dec) : ''}</b></td><td rowspan="${span}" class="${bad ? 'ng' : ''}">${!hasSpec ? '참고' : bad ? 'NG' : 'OK'}</td>` : ''}</tr>`;
+    const nv = numVals(r, it.id); const hr = heatRows(r, it), span = pp > 1 ? pp + 1 : 1 + hr.length; const dec = it.dec ?? 3;
+    for (let p = 0; p < pp; p++) rows += `<tr>${p === 0 ? `<td rowspan="${span}" class="l"><b>${esc(it.name)}</b></td><td rowspan="${span}">${esc(it.method || '')}</td><td rowspan="${span}">${esc(specText(it, sp))}${it.unit ? ' ' + esc(it.unit) : ''}</td>` : ''}<td class="pt">${pp > 1 ? esc(ptLabel(it, p)) : hr.length ? rateName(it) : ''}</td>${Array.from({ length: N }, (_, s) => { const x = vals[s * pp + p]; return `<td class="${judgeVal(it, x, sp) === false ? 'ng' : ''}">${esc(x ?? '')}</td>`; }).join('')}${p === 0 ? `<td rowspan="${span}"><b>${nv.length ? fmt(SPC.mean(nv), dec) : ''}</b></td><td rowspan="${span}" class="${bad ? 'ng' : ''}">${!hasSpec(sp) ? '참고' : bad ? 'NG' : 'OK'}</td>` : ''}</tr>`;
     hr.forEach(([l, v]) => { rows += `<tr><td class="pt">${l}</td>${v.map(x => `<td>${x}</td>`).join('')}</tr>`; });
     if (pp > 1) rows += `<tr class="avg"><td class="pt">Average</td>${sampleMeans(r, it).map(x => `<td>${x != null ? fmt(x, dec) : ''}</td>`).join('')}</tr>`; });
   const verdict = r.status !== 'done' ? '작성중 (미완료 문서)' : r.result === 'pass' ? '합 격 (PASS)' : r.result === 'fail' ? '불 합 격 (FAIL)' : '-';

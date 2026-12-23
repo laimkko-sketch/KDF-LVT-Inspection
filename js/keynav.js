@@ -1,5 +1,6 @@
 /* KDF LVT Inspection — 엑셀식 칸 이동
    Enter = 아래 칸(세로·열), Tab = 옆 칸(가로·행), Shift를 함께 누르면 반대 방향.
+   입력창에서는 Ctrl+Enter(맥은 ⌘+Enter) = 「입력 완료」 버튼 (data-enter)
    화면에 보이는 위치로 다음 칸을 찾으므로 행·시료가 늘어나도 따로 등록할 필요가 없다 */
 (function () {
 'use strict';
@@ -32,6 +33,12 @@ function vertical(cur, dir) {
   if (to) { const l = cellsOf(to), e = dir > 0 ? l[0] : l[l.length - 1]; go(e, box(e).x); return; }
   const ok = dir > 0 && root.querySelector('.modal-f .btn.pri'); if (ok) go(ok);
 }
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  if (e.repeat) { e.preventDefault(); return; }   // 길게 누를 때 창이 다시 열리지 않도록
+  const w = [...document.querySelectorAll('.modal-bk')].pop(), ok = w && w.querySelector('[data-enter]');
+  if (ok) { e.preventDefault(); w.dispatchEvent(new CustomEvent('keydone')); ok.click(); }
+});
 document.addEventListener('keydown', e => {
   const el = e.target;
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey) return;   // 한글 조합 중 Enter는 글자 확정용
